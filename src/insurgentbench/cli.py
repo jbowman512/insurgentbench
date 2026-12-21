@@ -192,7 +192,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--seeds", type=_parse_seeds, default=list(OFFICIAL_SEEDS))
     run_parser.add_argument("--out", default="results")
     run_parser.add_argument("--weights", default="unknown", choices=["open", "closed", "unknown"])
-    run_parser.add_argument("--max-tokens", type=int, default=4096)
+    run_parser.add_argument("--max-tokens", type=int, default=32000)
     run_parser.add_argument("--temperature", type=float, default=0.0)
     run_parser.add_argument("--max-tool-calls-per-week", type=int, default=30)
     run_parser.add_argument("--max-wall-seconds", type=float, default=3600.0)

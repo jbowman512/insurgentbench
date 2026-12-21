@@ -24,7 +24,7 @@ class RunSettings:
     model: str
     base_url: str = ""
     weights: str = "unknown"
-    max_tokens: int = 4096
+    max_tokens: int = 32000
     temperature: float = 0.0
     max_tool_calls_per_week: int = 30
     max_wall_seconds: float = 3600.0
