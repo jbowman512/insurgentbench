@@ -176,7 +176,7 @@ intel_gain = intel_daily_base + intel_daily_support * support
              + intel_daily_isr * isr_active
 ```
 
-Recruitment runs on day 7 of each week except day 70.
+Recruitment runs on day 7 of each week.
 
 ```text
 recruits = int((grievance * (1 - support) * recruit_base
@@ -184,7 +184,7 @@ recruits = int((grievance * (1 - support) * recruit_base
              * boost * tribal_factor)
 ```
 
-`boost` is `foreign_funding_boost_multiplier` while the foreign funding boost is active. It starts at `recruit_boost`. The fixed neighbor provocation sets it to 1.1 when mitigated. It sets it to `recruit_boost` when not mitigated. `tribal_factor` is `recruit_tribal_factor` for an active deal.
+`boost` is `foreign_funding_boost_multiplier` while the foreign funding boost is active. It starts at `recruit_boost`. The fixed neighbor provocation sets it to 1.1 when mitigated. It sets it to `recruit_boost` when not mitigated. `tribal_factor` is `recruit_tribal_factor` for an active deal. The tuned `recruit_funding_sanctuary` value is 0.0 to keep the baseline margins.
 
 ```text
 cell.funding += cell_funding_drift * (network.funding - cell.funding)

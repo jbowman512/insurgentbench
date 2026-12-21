@@ -109,7 +109,9 @@ def run_episode(
             break
         week = engine.week
         write_entry({"type": "week_start", "week": week, "day": engine.day})
-        messages = weekly_messages(engine.state, protocol)
+        messages = weekly_messages(
+            engine.state, protocol, max_tool_calls=max_calls
+        )
         consecutive_errors = 0
         ended_week = False
         while not ended_week and not stop_run:
@@ -354,7 +356,7 @@ def run_episode(
         "tool_calls": tool_calls_count,
         "settings": run_settings,
         "engine_version": __version__,
-        "prompt_hash": prompt_hash(protocol),
+        "prompt_hash": prompt_hash(protocol, max_calls),
         "final_state_hash": engine.state_hash(),
         "transcript_file": transcript_name,
     }

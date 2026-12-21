@@ -84,15 +84,7 @@ class GameEngine:
         else:
             self.state.week += 1
             self.state.day = (self.state.week - 1) * 7 + 1
-            next_start = self.state.day
-            preserved = [
-                attack
-                for attack in self.state.planned_attacks
-                if attack.day >= next_start
-            ]
             plan_insurgency(self.state)
-            if preserved:
-                self.state.planned_attacks = preserved + self.state.planned_attacks
 
     def final_summary(self) -> dict:
         if not self.state.finished:

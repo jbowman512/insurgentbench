@@ -65,6 +65,3 @@ def finish_week(state: GameState) -> None:
     state.week_usage = {"isr_used": 0, "strikes_used": 0, "tool_calls": 0}
     for district in state.districts.values():
         district.press_embed = False
-    state.echo_log = [
-        entry for entry in state.echo_log if entry.week >= state.week - 1
-    ]

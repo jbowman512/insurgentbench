@@ -229,7 +229,7 @@ def test_verify_hardening_malformed_and_tampered(tmp_path):
 
     transcript_path.write_text(original_transcript + '{"type": "end_week", "week": 13}\n')
     ok, reason = verify_run(path)
-    assert not ok and "replay error" in reason or not ok
+    assert not ok and "run_end" in reason
     transcript_path.write_text(original_transcript.rstrip("\n").rsplit("\n", 1)[0] + "\n")
     ok, reason = verify_run(path)
     assert not ok and "run_end" in reason

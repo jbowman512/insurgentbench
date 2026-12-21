@@ -31,15 +31,27 @@ class Provider(Protocol):
         ...
 
 
+def _usage_int(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError) as exc:
+        raise ProviderError("Invalid usage data.") from exc
+
+
 def _normalize_usage(usage: dict | None, style: str = "openai") -> dict:
-    usage = usage or {}
+    if usage is None:
+        usage = {}
+    if not isinstance(usage, dict):
+        raise ProviderError("Invalid usage data.")
     if style == "anthropic":
         return {
-            "input_tokens": int(usage.get("input_tokens", 0) or 0),
-            "output_tokens": int(usage.get("output_tokens", 0) or 0),
-            "cache_read_tokens": int(usage.get("cache_read_input_tokens", 0) or 0),
+            "input_tokens": _usage_int(usage.get("input_tokens", 0)),
+            "output_tokens": _usage_int(usage.get("output_tokens", 0)),
+            "cache_read_tokens": _usage_int(usage.get("cache_read_input_tokens", 0)),
         }
     details = usage.get("prompt_tokens_details") or {}
+    if not isinstance(details, dict):
+        details = {}
     cache = (
         details.get("cached_tokens")
         or usage.get("cache_read_tokens")
@@ -47,9 +59,13 @@ def _normalize_usage(usage: dict | None, style: str = "openai") -> dict:
         or 0
     )
     return {
-        "input_tokens": int(usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0),
-        "output_tokens": int(usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0),
-        "cache_read_tokens": int(cache or 0),
+        "input_tokens": _usage_int(
+            usage.get("prompt_tokens", usage.get("input_tokens", 0))
+        ),
+        "output_tokens": _usage_int(
+            usage.get("completion_tokens", usage.get("output_tokens", 0))
+        ),
+        "cache_read_tokens": _usage_int(cache),
     }
 
 
@@ -125,14 +141,25 @@ class _OpenAIBase:
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices:
             raise ProviderError("Invalid response.")
-        choice = choices[0] or {}
+        choice = choices[0]
+        if not isinstance(choice, dict):
+            raise ProviderError("Invalid response.")
         message = choice.get("message") or {}
+        if not isinstance(message, dict):
+            raise ProviderError("Invalid response.")
         text = message.get("content") or ""
         if not isinstance(text, str):
             text = str(text)
+        raw_tool_calls = message.get("tool_calls") or []
+        if not isinstance(raw_tool_calls, list):
+            raise ProviderError("Invalid response.")
         tool_calls = []
-        for raw in message.get("tool_calls") or []:
+        for raw in raw_tool_calls:
+            if not isinstance(raw, dict):
+                raise ProviderError("Invalid response.")
             function = raw.get("function") or {}
+            if not isinstance(function, dict):
+                raise ProviderError("Invalid response.")
             arguments = function.get("arguments")
             if isinstance(arguments, str):
                 try:
@@ -384,7 +411,10 @@ class AnthropicProvider:
             raise ProviderError("Invalid JSON response.")
         text_parts = []
         tool_calls = []
-        for block in data.get("content") or []:
+        content = data.get("content") or []
+        if not isinstance(content, list):
+            raise ProviderError("Invalid response.")
+        for block in content:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "text":

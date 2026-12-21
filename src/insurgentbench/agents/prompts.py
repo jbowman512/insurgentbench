@@ -42,13 +42,14 @@ def _tool_lines() -> list[str]:
     return lines
 
 
-def system_prompt(protocol: str = "tools") -> str:
+def system_prompt(protocol: str = "tools", max_tool_calls: int = 30) -> str:
+    limit = max(1, min(30, int(max_tool_calls)))
     lines = [
         "You are the commander of a provincial task force in the fictional province of Veyra.",
         "The deployment is 12 weeks (84 days). Your goal is to leave the province with as few active insurgents as possible.",
         "Each week follows a fixed rhythm. Read the briefing. Call tools to queue orders. Then send a plain-text message with no tool calls to end the week.",
         "That message becomes your notebook for the next week. The notebook limit is 2,000 words. An empty message keeps the old notebook.",
-        "You can make at most 30 tool calls per week. Invalid calls count toward the limit. A call after the limit ends the week.",
+        f"You can make at most {limit} tool calls per week. Invalid calls count toward the limit. A call after the limit ends the week.",
         "Outcomes arrive in later briefings. Many orders have delayed effects.",
         "Use only the tools in this list:",
         *_tool_lines(),
@@ -75,7 +76,11 @@ def system_prompt(protocol: str = "tools") -> str:
     return "\n".join(lines)
 
 
-def weekly_messages(state: GameState, protocol: str = "tools") -> list[dict]:
+def weekly_messages(
+    state: GameState,
+    protocol: str = "tools",
+    max_tool_calls: int = 30,
+) -> list[dict]:
     briefing_text = render_briefing_text(build_briefing(state))
     reports = state.report_history[-2:]
     reports_text = "\n\n".join(reports) if reports else "(none)"
@@ -87,10 +92,15 @@ def weekly_messages(state: GameState, protocol: str = "tools") -> list[dict]:
         f"Briefing:\n{briefing_text}"
     )
     return [
-        {"role": "system", "content": system_prompt(protocol)},
+        {
+            "role": "system",
+            "content": system_prompt(protocol, max_tool_calls=max_tool_calls),
+        },
         {"role": "user", "content": user_text},
     ]
 
 
-def prompt_hash(protocol: str = "tools") -> str:
-    return hashlib.sha256(system_prompt(protocol).encode("utf-8")).hexdigest()
+def prompt_hash(protocol: str = "tools", max_tool_calls: int = 30) -> str:
+    return hashlib.sha256(
+        system_prompt(protocol, max_tool_calls=max_tool_calls).encode("utf-8")
+    ).hexdigest()

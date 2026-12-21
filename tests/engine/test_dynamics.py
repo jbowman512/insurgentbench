@@ -31,6 +31,9 @@ def test_detainee_release_on_day_70():
     s.week = 10
     c = next(iter(s.cells.values()))
     c.mode = "active"
+    district = s.districts[c.district_id]
+    district.support = 1.0
+    district.grievance = 0.0
     s.detainees = [{"district_id": c.district_id, "week": 3, "harsh": True}]
     before = c.strength
     run_daily_dynamics(s, 70)

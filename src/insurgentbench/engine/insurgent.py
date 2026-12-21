@@ -197,18 +197,6 @@ def _plan_cell(state: GameState, cell: Cell) -> None:
             return
 
     network = state.networks[cell.network_id]
-    if network.comms_tier in ("phone", "encrypted"):
-        week_start = (state.week - 1) * 7 + 1
-        week_end = state.week * 7
-        planned = sum(
-            1
-            for attack in state.planned_attacks
-            if attack.network_id == network.id
-            and not attack.is_counterattack
-            and week_start <= attack.day <= week_end
-        )
-        if planned >= 2:
-            return
 
     support = district.support
     p_attack = min(
@@ -220,15 +208,34 @@ def _plan_cell(state: GameState, cell: Cell) -> None:
         * (coeffs.attack_funding_factor + coeffs.attack_funding_factor * cell.funding)
         * min(1.0, cell.strength / coeffs.strength_divisor),
     )
-    if check(state, "cell.attack", cell.id, p_attack):
+    if _can_plan_attack(state, network) and check(
+        state, "cell.attack", cell.id, p_attack
+    ):
         _plan_attack(state, cell, district, "")
     if (
         P < coeffs.attack_intensify_pressure
         and cell.funding >= coeffs.attack_intensify_funding
         and cell.strength >= coeffs.attack_intensify_strength
     ):
-        if check(state, "cell.attack2", cell.id, p_attack):
+        if _can_plan_attack(state, network) and check(
+            state, "cell.attack2", cell.id, p_attack
+        ):
             _plan_attack(state, cell, district, "2")
+
+
+def _can_plan_attack(state: GameState, network) -> bool:
+    if network.comms_tier not in ("phone", "encrypted"):
+        return True
+    week_start = (state.week - 1) * 7 + 1
+    week_end = state.week * 7
+    planned = sum(
+        1
+        for attack in state.planned_attacks
+        if attack.network_id == network.id
+        and not attack.is_counterattack
+        and week_start <= attack.day <= week_end
+    )
+    return planned < 2
 
 
 def _warn_cells(state: GameState) -> None:
@@ -356,7 +363,11 @@ def _maybe_upgrade_comms(state: GameState) -> None:
 
 
 def plan_insurgency(state: GameState) -> None:
-    state.planned_attacks = []
+    state.planned_attacks = [
+        attack
+        for attack in state.planned_attacks
+        if attack.is_counterattack and attack.day >= state.day
+    ]
     for network in state.networks.values():
         network.grudge = [g for g in network.grudge if g.expires_week >= state.week]
     _maybe_upgrade_comms(state)
@@ -415,7 +426,7 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
                     )
                 )
             )
-            add_friendly_deaths(state, n)
+            add_friendly_deaths(state, max(1, n))
         elif attack.attack_type == "roadside_bomb":
             n = int(
                 coeffs.roadside_min_deaths
@@ -428,7 +439,7 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
                     )
                 )
             )
-            add_friendly_deaths(state, n)
+            add_friendly_deaths(state, max(1, n))
         elif attack.attack_type == "assassination":
             district.admin_presence = max(
                 0.0, district.admin_presence - coeffs.assassination_admin_drop
@@ -503,6 +514,7 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
                 )
             )
         )
+        loss = min(cell.strength, loss)
         cell.strength = max(0, cell.strength - loss)
         state.stats.fighters_killed += loss
         district.intel = min(1.0, district.intel + coeffs.attack_failure_intel_gain)

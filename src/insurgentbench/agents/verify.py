@@ -46,7 +46,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
     path = Path(summary_path)
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return False, "summary file not found"
     try:
         summary = json.loads(raw)
@@ -75,7 +75,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
         return False, "invalid transcript file"
     try:
         transcript_text = transcript_path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return False, "transcript file not found"
     fields, error = _validate_settings(summary)
     if error is not None:
@@ -92,6 +92,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
     tokens = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0}
     tool_calls = 0
     run_end_seen = False
+    run_end_entry = None
     run_start = None
     for line_no, line in enumerate(transcript_text.splitlines(), start=1):
         if not line.strip():
@@ -148,10 +149,16 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
             continue
         elif kind == "run_end":
             run_end_seen = True
+            run_end_entry = entry
         else:
             return False, f"invalid transcript at line {line_no}"
     if not run_end_seen:
         return False, "transcript missing run_end"
+    if (
+        run_end_entry.get("status") != summary.get("status")
+        or run_end_entry.get("status_detail") != summary.get("status_detail")
+    ):
+        return False, "run end mismatch"
     if run_start is not None:
         if run_start.get("seed") != fields["seed"]:
             return False, "run start mismatch"
@@ -192,17 +199,22 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
     if summary.get("tool_calls") != tool_calls:
         return False, "tool call count mismatch"
     if summary.get("protocol") in ("tools", "json"):
-        if summary.get("prompt_hash") != prompt_hash(summary["protocol"]):
+        if summary.get("prompt_hash") != prompt_hash(
+            summary["protocol"], fields["max_tool_calls_per_week"]
+        ):
             return False, "prompt hash mismatch"
     prices = summary.get("prices")
     if prices is not None:
         if not isinstance(prices, dict):
             return False, "cost mismatch"
-        expected_cost = (
-            tokens["input_tokens"] * float(prices.get("input", 0.0))
-            + tokens["output_tokens"] * float(prices.get("output", 0.0))
-            + tokens["cache_read_tokens"] * float(prices.get("cache_read", 0.0))
-        ) / 1_000_000
+        try:
+            expected_cost = (
+                tokens["input_tokens"] * float(prices.get("input", 0.0))
+                + tokens["output_tokens"] * float(prices.get("output", 0.0))
+                + tokens["cache_read_tokens"] * float(prices.get("cache_read", 0.0))
+            ) / 1_000_000
+        except (TypeError, ValueError):
+            return False, "cost mismatch"
         if not _close(summary.get("cost_usd"), expected_cost):
             return False, "cost mismatch"
     elif summary.get("cost_usd") is not None:

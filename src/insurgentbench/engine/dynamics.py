@@ -121,7 +121,7 @@ def _run_detainee_release(state: GameState) -> None:
 
 def run_daily_dynamics(state: GameState, day: int) -> None:
     _run_intel(state, day)
-    if day % 7 == 0 and day != 70:
+    if day % 7 == 0:
         _run_recruitment(state, day)
     if day % 7 == 0:
         _run_support_and_grievance(state)

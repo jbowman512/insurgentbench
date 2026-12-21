@@ -53,7 +53,7 @@ def load_results(results_dir: Path) -> list[dict]:
         path_seed = int(match.group(1))
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             continue
         if not isinstance(data, dict):
             continue
@@ -500,7 +500,7 @@ def build_site(
     if baseline_path.exists():
         try:
             baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             baseline = None
     (out_dir / "validation.html").write_text(
         env.get_template("validation.html.j2").render(

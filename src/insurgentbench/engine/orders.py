@@ -117,12 +117,19 @@ def _handle_harsh_interrogation(state: GameState, order: Order) -> None:
         if detainee.get("district_id") == district_id:
             detainee["harsh"] = True
     for network in state.networks.values():
-        if any(
-            cell.district_id == district_id and cell.network_id == network.id
+        cells = sorted(
+            cell.id
             for cell in state.cells.values()
-        ):
+            if cell.district_id == district_id and cell.network_id == network.id
+        )
+        if cells:
             network.leader_exposed_until_day = max(
                 network.leader_exposed_until_day, state.day + 7
+            )
+            add_echo(
+                state,
+                f"Interrogation in {district_id}: network {network.id} uses "
+                f"{network.comms_tier} comms; cell {cells[0]} is in {district_id}.",
             )
     weeks = _weeks_delay(state, 2, 4, "scandal_delay", district_id)
     schedule_effect(

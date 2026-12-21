@@ -136,7 +136,7 @@ def _echo_lines(state: GameState) -> list[str]:
     lines = [
         entry.text
         for entry in state.echo_log
-        if state.day - 6 <= entry.day <= state.day
+        if state.day - 7 <= entry.day <= state.day
     ]
     for effect in state.scheduled:
         if effect.status == "pending" and effect.visible and _within_next_week(effect.due_day, state):

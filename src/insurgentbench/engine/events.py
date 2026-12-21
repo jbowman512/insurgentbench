@@ -109,10 +109,10 @@ def _tribal_flip(state: GameState, effect: ScheduledEffect) -> None:
                 neighbor.tribal_deal = "active"
                 neighbor.tribal_deal_next_payment_day = due_day
                 affected.append(neighbor)
+    district.intel = min(1.0, district.intel + 0.10)
     for target in affected:
         target.tribal_deal = "active"
         target.police = min(1.0, target.police + 0.10)
-        target.intel = min(1.0, target.intel + 0.10)
         target.tribal_deal_next_payment_day = due_day
         schedule_effect(
             state,
@@ -155,6 +155,17 @@ def _tribal_payment(state: GameState, effect: ScheduledEffect) -> None:
             district.tribal_deal_next_payment_day = 0
             _add_fighters(state, district.id, 8, create_network_id="N3")
             add_echo(state, f"Tribal deal in {district.id}: the deal has lapsed.")
+        else:
+            due_day = effect.due_day + 14
+            district.tribal_deal_next_payment_day = due_day
+            schedule_effect(
+                state,
+                due_day,
+                effect.source,
+                "tribal_payment",
+                district_id=district.id,
+                payload={"district_id": district.id},
+            )
 
 
 @_handler("support_shift")
@@ -173,10 +184,16 @@ def _support_shift(state: GameState, effect: ScheduledEffect) -> None:
         )
     else:
         district.support = _clamp(district.support + delta, 0.0, 1.0)
-        add_echo(
-            state,
-            f"Information operation in {district.id}: public support shifted.",
-        )
+        if effect.source == "cordon_and_search":
+            add_echo(
+                state,
+                f"Cordon and search in {district.id}: public support fell after friction.",
+            )
+        else:
+            add_echo(
+                state,
+                f"Information operation in {district.id}: public support shifted.",
+            )
 
 
 @_handler("build_complete")
