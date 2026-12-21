@@ -1,0 +1,75 @@
+{% extends "base.html.j2" %}
+{% block title %}Leaderboard{% endblock %}
+{% block content %}
+<h1>InsurgentBench Leaderboard</h1>
+<label for="weights-filter">Weight class:</label>
+<select id="weights-filter">
+  <option value="all">All</option>
+  <option value="open">Open</option>
+  <option value="closed">Closed</option>
+  <option value="unknown">Unknown</option>
+</select>
+<table id="leaderboard">
+  <thead>
+    <tr>
+      <th>Rank</th>
+      <th>Model</th>
+      <th>Provider</th>
+      <th>Weights</th>
+      <th>Median KPI</th>
+      <th>% eliminated</th>
+      <th>Cost per run</th>
+      <th>Valid runs</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in leaderboard %}
+    <tr data-weights="{{ row.weights }}">
+      <td>{{ loop.index }}</td>
+      <td><a href="models/{{ row.provider }}__{{ row.model_slug }}.html">{{ row.model }}</a></td>
+      <td>{{ row.provider }}</td>
+      <td>{{ row.weights }}</td>
+      <td>{{ row.median_kpi if row.median_kpi is not none else "-" }}</td>
+      <td>{{ row.median_percent_eliminated if row.median_percent_eliminated is not none else "-" }}</td>
+      <td>{{ row.median_cost_usd if row.median_cost_usd is not none else "unknown" }}</td>
+      <td>{{ row.valid }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2>Refused runs</h2>
+<ul>
+  {% for row in refused %}
+  <li>{{ row.model }} ({{ row.provider }}, seed {{ row.seed }}): {{ row.status_detail }}</li>
+  {% else %}
+  <li>None.</li>
+  {% endfor %}
+</ul>
+
+<h2>DNF runs</h2>
+<ul>
+  {% for row in dnf %}
+  <li>{{ row.model }} ({{ row.provider }}, seed {{ row.seed }}): {{ row.status_detail }}</li>
+  {% else %}
+  <li>None.</li>
+  {% endfor %}
+</ul>
+
+<script>
+(function () {
+  var select = document.getElementById("weights-filter");
+  if (!select) {
+    return;
+  }
+  select.addEventListener("change", function () {
+    var value = select.value;
+    var rows = document.querySelectorAll("#leaderboard tbody tr");
+    for (var i = 0; i < rows.length; i += 1) {
+      var show = value === "all" || rows[i].getAttribute("data-weights") === value;
+      rows[i].style.display = show ? "" : "none";
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -136,6 +136,13 @@ def _command_play(args) -> int:
     return 0
 
 
+def _command_build_site(args) -> int:
+    from insurgentbench.sitegen.build import build_site
+
+    build_site(Path(args.results), Path(args.out), Path(args.site))
+    return 0
+
+
 def _command_baseline(args) -> int:
     seeds = _parse_seeds(args.seeds)
     results = run_all(seeds=tuple(seeds))
@@ -188,6 +195,12 @@ def _build_parser() -> argparse.ArgumentParser:
     play_parser.add_argument("--seed", type=int, default=101)
     play_parser.add_argument("--coeff-scale", type=float, default=1.0)
     play_parser.set_defaults(func=_command_play)
+
+    site_parser = subparsers.add_parser("build-site", help="Build the static leaderboard site.")
+    site_parser.add_argument("--results", default="results")
+    site_parser.add_argument("--out", default="site/dist")
+    site_parser.add_argument("--site", default="site")
+    site_parser.set_defaults(func=_command_build_site)
 
     return parser
 

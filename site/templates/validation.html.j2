@@ -1,0 +1,29 @@
+{% extends "base.html.j2" %}
+{% block title %}Validation{% endblock %}
+{% block content %}
+<h1>Validation</h1>
+{% if baseline %}
+<table>
+  <thead>
+    <tr>
+      <th>Policy</th>
+      <th>Seed</th>
+      <th>insurgents_remaining</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for policy, rows in baseline.results.items() %}
+    {% for row in rows %}
+    <tr>
+      <td>{{ policy }}</td>
+      <td>{{ row.seed }}</td>
+      <td>{{ row.insurgents_remaining }}</td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No baseline results.</p>
+{% endif %}
+{% endblock %}

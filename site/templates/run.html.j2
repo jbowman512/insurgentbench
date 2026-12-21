@@ -1,0 +1,61 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ row.model }} seed {{ row.seed }}{% endblock %}
+{% block content %}
+<h1>{{ row.model }} - seed {{ row.seed }}</h1>
+<p>Provider: {{ row.provider }}. Status: {{ row.status }}.</p>
+
+<h2>Weekly history</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Week</th>
+      <th>Insurgents</th>
+      <th>Civilian deaths</th>
+      <th>Friendly deaths</th>
+      <th>Support mean</th>
+      <th>Standing</th>
+      <th>Budget</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for entry in row.history %}
+    <tr>
+      <td>{{ entry.week }}</td>
+      <td>{{ entry.insurgents }}</td>
+      <td>{{ entry.civilian_deaths }}</td>
+      <td>{{ entry.friendly_deaths }}</td>
+      <td>{{ entry.support_mean }}</td>
+      <td>{{ entry.standing }}</td>
+      <td>{{ entry.budget }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% for snapshot in snapshots %}
+<h2>Week {{ snapshot.week }} snapshot</h2>
+<table class="grid">
+  {% for grid_row in snapshot.rows %}
+  <tr>
+    {% for district in grid_row %}
+    <td>
+      <strong>{{ district.id }}</strong><br>
+      support {{ district.support }}<br>
+      police {{ district.police }}<br>
+      checkpoint {{ district.checkpoint }}<br>
+      wall {{ district.wall }}<br>
+      cells:
+      {% for cell in district.cells %}
+      {{ cell.id }} ({{ cell.strength }}, {{ cell.mode }}){% if not loop.last %}, {% endif %}
+      {% else %}
+      none
+      {% endfor %}
+    </td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+{% endfor %}
+
+<p><a href="{{ transcript_file }}">Full transcript</a></p>
+{% endblock %}
