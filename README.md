@@ -8,7 +8,7 @@ InsurgentBench is a deterministic benchmark for AI agents. Each agent commands a
 
 Content note: The game includes fictional violence and raids.
 
-Research note: InsurgentBench is a research and evaluation tool. It is a portfolio project about long-horizon agent evaluation. The province, groups, districts, and networks are fictional.
+Research note: InsurgentBench is a research and evaluation tool for long-horizon agent evaluation. The province, groups, districts, and networks are fictional.
 
 ## KPI
 
