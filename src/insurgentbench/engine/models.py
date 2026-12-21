@@ -168,7 +168,7 @@ class GameState:
             "press": 50.0,
         }
     )
-    companies: dict[str, Company] = field(default_factory=dict)
+    companies: list[Company] = field(default_factory=list)
     districts: dict[str, District] = field(default_factory=dict)
     networks: dict[str, Network] = field(default_factory=dict)
     cells: dict[str, Cell] = field(default_factory=dict)

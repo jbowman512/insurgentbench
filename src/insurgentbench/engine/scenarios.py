@@ -141,7 +141,7 @@ def make_initial_state(seed: int, coeffs: Coeffs | None = None) -> GameState:
 
     for number in range(1, STARTING_COMPANIES + 1):
         company_id = str(number)
-        state.companies[company_id] = Company(id=company_id, busy_until_day=0)
+        state.companies.append(Company(id=company_id, busy_until_day=0))
 
     schedule_effect(state, 42, "fixed_event", "fixed_donor_conference", visible=False)
     schedule_effect(state, 56, "fixed_event", "fixed_budget_review", visible=False)
