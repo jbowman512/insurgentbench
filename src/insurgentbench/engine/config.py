@@ -146,17 +146,17 @@ class Coeffs:
     raid_intel: float = 0.5
     raid_warned_penalty: float = 0.15
     raid_repeat_penalty: float = 0.15
-    raid_kill_fraction_base: float = 0.2
-    raid_kill_fraction_intel: float = 0.2
+    raid_kill_fraction_base: float = 0.05
+    raid_kill_fraction_intel: float = 0.05
     raid_intel_gain: float = 0.10
     raid_civilian_base: float = 0.5
-    air_strike_kill_fraction: float = 0.45
+    air_strike_kill_fraction: float = 0.1
     air_strike_civilian_base: float = 0.5
     air_strike_civilian_intel: float = 0.3
     air_strike_standing_drop: float = 5.0
     cordon_base: float = 0.2
     cordon_intel: float = 0.5
-    cordon_hit_fraction: float = 0.15
+    cordon_hit_fraction: float = 0.05
     interrogation_intel_gain: float = 0.25
 
     # Comms detection.
@@ -175,19 +175,19 @@ class Coeffs:
     intel_daily_recon: float = 0.02
     intel_daily_isr: float = 0.02
     recruit_base: float = 12.0
-    recruit_funding_sanctuary: float = 8.0
+    recruit_funding_sanctuary: float = 0.0
     recruit_boost: float = 1.2
     recruit_tribal_factor: float = 0.7
     cell_funding_drift: float = 0.25
     network_funding_drift: float = 0.1
     network_sanctuary_drift: float = 0.05
-    support_target_base: float = 0.35
+    support_target_base: float = 0.25
     support_target_security: float = 0.35
     support_target_tribal: float = 0.25
-    support_target_projects: float = 0.15
-    support_target_insurgency: float = 0.35
-    support_drift: float = 0.15
-    grievance_decay: float = 0.95
+    support_target_projects: float = 1.2
+    support_target_insurgency: float = 0.2
+    support_drift: float = 0.4
+    grievance_decay: float = 0.75
     economy_security: float = 0.5
     economy_insurgency: float = 0.3
     amnesty_share: float = 0.08
