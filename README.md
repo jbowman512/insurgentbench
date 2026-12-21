@@ -32,6 +32,20 @@ Use `--provider anthropic` for the Anthropic adapter. Use `--provider json` for 
 
 Set `--price-input`, `--price-output`, and `--price-cache-read` to give prices in USD per million tokens. Runs without prices show cost as unknown.
 
+Run with a JSON config file:
+
+```bash
+cp configs/openrouter.example.json configs/openrouter.json
+```
+
+Set the model ID and prices in `configs/openrouter.json`. Set `OPENROUTER_API_KEY` in the environment. Then run:
+
+```bash
+insurgentbench run --config configs/openrouter.json
+```
+
+The config holds model settings, harness limits, prices, and provider request options. Use `extra_body` for model-specific request fields such as `reasoning`. Command line flags override config values. The run summary and transcript record the effective settings.
+
 Run the scripted baselines:
 
 ```bash
@@ -107,6 +121,7 @@ src/insurgentbench/sitegen/    static site builder
 src/insurgentbench/cli.py      command line interface
 src/insurgentbench/human.py    terminal play mode
 site/                          templates and static assets
+configs/                       example run configuration files
 tests/                         test suite
 results/                       published runs and baselines
 docs/                          design, methodology, and reference docs
