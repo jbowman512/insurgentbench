@@ -23,6 +23,7 @@ No public benchmark combines a persistent counterinsurgency simulation with one 
 
 - The KPI comes from the engine, not from an LLM judge.
 - Every order can have delayed and conditional effects. The weekly report has an Echo section that connects earlier orders to current events.
+- The insurgency is an adaptive adversary. Cells hide, relocate, coordinate through comms, and launch counterattacks.
 - A diplomatic layer tracks external actors: coalition partners, neighboring state, donor bloc, and international press.
 - The scenario is fictional. The tools come from real counterinsurgency practice, mostly from the GWOT era. No scenario mirrors a real battle.
 - Any model can use the harness through an OpenAI-compatible endpoint, a native Anthropic adapter, or a plain-JSON fallback.
@@ -41,6 +42,7 @@ No public benchmark combines a persistent counterinsurgency simulation with one 
 - A static leaderboard site generated from result files.
 - A CLI human play mode on the same engine.
 - User-facing docs in Simplified Technical English (ste-writing style).
+- An `AGENTS.md` at the repository root for future coding agents.
 
 ### Non-goals
 
@@ -71,6 +73,7 @@ These are failure conditions:
 - The agent has no network access and no shell. It gets only the 20 game tools.
 - No real group names, place names, or weapon systems. All names are fictional.
 - User-facing docs follow ste-writing. Code, identifiers, and commands do not.
+- All paths in docs, commands, scripts, and configuration are relative to the repository root. No file ties to a user's home directory.
 
 ## 4. Approaches considered
 
@@ -125,7 +128,7 @@ Each district has these fields:
 
 Each week follows the same cycle:
 
-1. Monday briefing. The agent receives the state summary, the Echo section, the World section, and its notebook.
+1. Monday briefing. The agent receives the state summary, the Echo section, the Threat section, the World section, and its notebook.
 2. Orders. The agent makes tool calls. Each call validates the order and reserves its costs (companies, money, political capital, ISR assets, strike slots). Accepted orders go into the week's order queue. A rejected call returns an error and reserves nothing.
 3. The week ends when the agent sends a message with no tool calls. That message becomes the notebook for next week. The notebook is capped at 2,000 words. If the message is empty, the old notebook stays.
 4. The engine resolves 7 days in this order: due scheduled effects, queued orders, attacks, intelligence, and recruitment. Then it resolves attitude drift, detention, economy, projects, and record keeping.
@@ -144,6 +147,7 @@ The weekly prompt has these sections:
 - Last two weekly reports: short summary tables.
 - Current briefing: date, budget, troops, casualties, and the 9 districts.
 - Echo section: effects that fired, will fire soon, or reversed, with the order that caused them.
+- Threat section: a warning of a planned attack, with a district, a likely target type, and a confidence label. It appears only when intel is high enough.
 - World section: qualitative reports on external actors. It has no numbers.
 
 - Example Echo line: "Your week 3 raid in District 4: a grievance campaign has started."
@@ -285,22 +289,89 @@ Rules for all tools:
 
 The engine tracks the following per day. Coefficients live in one module and are validated by scripted baselines.
 
-- **Attacks.** Each active cell has a weekly attack chance. The chance rises with strength, activity, low government presence, and local support for the insurgency. The chance falls with checkpoints, walls, patrols, and police. A successful attack can hit government forces, police, officials, or civilians. Attacks raise grievance and lower support. Failed attacks expose cells and give intel.
+- **Attacks.** Insurgent cells choose and run attacks. Section 5.7 gives the rules.
 - **Intelligence.** Intel quality in a district starts low. It rises with support, recon patrols, ISR, tribal deals, tips from the population, and interrogations. It falls when attacks succeed.
 - **Recruitment.** New fighters per week come from grievance, low support, unemployment, foreign funding, and neighbor sanctuary. Killed and captured fighters leave the pool. Captured fighters give intel. Released detainees with a harsh-interrogation history add to recruitment later.
 - **Attitudes.** Support rises with security, aid projects, amnesty, information operations that events do not contradict, and tribal deals. Support falls with civilian deaths, empty raids, checkpoints and walls after 2 weeks, and harsh interrogation scandals. Grievance follows the same events and decays slowly.
 - **Detention.** Captured fighters enter a detainee pool. With harsh interrogation, the pool creates a scandal at a delay and a recruitment bump when detainees are released.
 - **Economy.** Aid projects and security raise it slowly. Walls, checkpoints, and attacks lower it.
 - **External actors.** Four hidden attitudes: coalition partners, neighboring state, donor bloc, and international press. Standing is the average. Casualties and scandals lower it. Successes, embeds, and observers raise it. The neighbor's attitude controls sanctuary and foreign funding.
-### 5.7 Fixed events
+### 5.7 The insurgency as an adversary
+
+The insurgency is not a static pool of fighters. It is three networks that watch the province, react to pressure, and hit back. The engine runs all insurgent decisions. They use the seed and the game state, not a language model.
+
+#### Networks and cells
+
+- The province has 3 networks: a rural network, an urban network, and a clan militia.
+- Each network has a commander with a quality value from 0 to 1, and a funding level from 0 to 1. It also has a sanctuary level from 0 to 1 and a comms tier.
+- The comms tiers are `none`, `courier`, `phone`, and `encrypted`.
+- Each cell belongs to one network. A cell has strength, a local leader with a quality value, safe houses, activity, and morale. Its mode is `active`, `warned`, `dark`, or `dispersed`.
+- Cells know the security presence in their district, the local support level, and government operations in the last 2 weeks. They do not see the agent's current-week order queue.
+
+#### Weekly insurgent turn
+
+The engine runs the insurgent turn each day, after government orders resolve and before attacks. Each network and cell follows these rules:
+
+1. **Read pressure.** A cell scores pressure in its district. Patrols in `presence` or `protect` posture, police, walls, checkpoints, ISR, and recent raids add pressure.
+2. **Choose a mode.**
+   - High pressure or a recent hit makes a cell go `dark` for 1 to 2 weeks. A dark cell makes no attacks and sends no comms. It moves only at night. Intel on it decays by one step each week.
+   - A cell with a warning becomes `warned` for the week. A cell gets a warning from high local support, a comms call, or a leader with high quality. A warned cell has a higher chance to evade a raid or slip out of a cordon. If it has at least 30 fighters, it can `disperse` into two cells. One part stays and one moves to a neighbor.
+   - A cell with low pressure, good funding, and enough strength can `intensify`. It gets one extra attack chance or a larger operation that week.
+   - A cell in a network that took losses in the last 4 weeks can schedule a counterattack. The counterattack rules are below.
+3. **Recruit and resupply.** Strength changes through recruitment and losses (section 5.6). Funding comes from local extortion, foreign funding, and neighbor sanctuary. Cells with strong funding can pay for attacks on hard targets.
+4. **Attack.** An active cell picks a target from its menu. The attack chance depends on strength, activity, funding, local support, and the district's security. Each successful attack raises grievance and lowers support. Each failed attack exposes the cell and raises intel for the district.
+
+#### Attack menu
+
+The engine picks one attack type per attacking cell from the types that fit its strength, funding, and comms.
+
+- **Hit and run:** attack a checkpoint, police post, or patrol. Low cost. Kills or wounds security forces. Low civilian risk.
+- **Roadside bomb:** attack a convoy or patrol route. Needs funding. A `protect` patrol or ISR lowers success. A `checkpoint` or `wall` reduces movement and success in the district.
+- **Assassination:** attack a local official, a tribal leader in an active deal, or a known collaborator. Lowers admin presence. Can break a tribal deal if the leader dies. Higher success with good local intel (high support for the insurgency).
+- **Project attack:** sabotage or destroy a PRT project or aid site. Delays or removes the project's support gain. Needs a security gap at the site.
+- **Intimidation:** threaten or harm people who give tips to the government. Lowers intel and support in a district with weak government presence.
+- **Mass-casualty attack:** bomb a market, government building, or gathering. Needs strong funding, comms, and leader quality. It is rare. It kills many civilians, cuts standing hard, and can trigger a severe government response. It can also turn local support against the insurgency if the population blames it.
+
+#### Counterattacks
+
+Cells hit back when the government hits them.
+
+- **Grudge memory:** a network records each government operation that killed or captured its fighters. It also records operations that killed civilians, raided a home, or struck a leader. The record holds the week, the district, and the operation type. The memory lasts 4 weeks.
+- **Retaliation trigger:** at most one pending retaliation per network. A new trigger replaces the old one. A network needs at least one active cell with 15 or more fighters to schedule one.
+- **Delay:** the engine schedules the attack 1 to 4 weeks after the trigger. The seed and the commander quality set the delay.
+- **Target:** the engine picks a target linked to the trigger. The target can be the unit or district that ran the operation, the official who ordered it, a checkpoint near the site, or a cooperating tribal leader. The target type uses the attack menu.
+- **Warning:** the agent can get a warning 1 week before a planned counterattack. A high intel level in the district shows a Threat line in the briefing. The line names the district, the likely target type, and a confidence label. Lower intel gives no warning.
+- **Effect:** a successful counterattack kills security forces or officials, damages a project, or kills civilians. A failed counterattack exposes the cell and can reveal the network.
+
+#### Cell leaders and comms
+
+- Every network has a comms tier. Comms let a network do more at once:
+  - `none`: cells act alone. No coordinated attacks. No warning to other cells.
+  - `courier`: cells share a warning and tips slowly. Slow movement of funds.
+  - `phone`: cells can coordinate 2 attacks in the same week. Fast movement of funds.
+  - `encrypted`: cells can coordinate 2 attacks per week, plan a mass-casualty attack, and hide traffic better.
+- Comms create risk. Each week an active network with `phone` or `encrypted` comms generates a signal exposure value. The exposure rises with active cells and recent coordination. The exposure falls with `encrypted` comms.
+- ISR over any district where the network operates can detect the signal. Detection raises intel on that network for 1 week. A detected leader location unlocks `target_leader` with high confidence.
+- `harsh_interrogation` of a comms operator reveals the comms tier and one cell location. It also carries the scandal risk.
+- Killing or capturing a network commander cuts the comms tier by one step for 2 to 3 weeks. Cells act alone during this time. The tier returns when a successor appears. The successor can have a different quality.
+- `pressure_neighbor` can cut the funding that pays for `phone` or `encrypted` comms in later weeks.
+
+#### Insurgent memory and adaptation
+
+- Each network records which districts had heavy government activity in the last 2 weeks. A cell in a district with repeated patrols has a higher chance to relocate to a neighboring district with lower pressure.
+- A cell that loses fighters to a raid changes its pattern for 2 weeks. It avoids the same safe house and the same weekly routine. Raids that repeat the same target in the same district have a lower success chance.
+- When local support for the government is high, cells lose funding and tips reach the government faster. When local support is low, cells get tips on patrol routes and can avoid them.
+- A failed attack or a detected signal makes a cell go `dark` (see the weekly turn).
+
+### 5.8 Fixed events
 
 Fixed events have set dates. Some details depend on the seed. The values below are starting points. Baseline tests tune them.
 
 - **Donor conference (week 6, day 42).** The engine checks international standing. A standing of 50 or higher gives $150,000 in week 7. If the agent called `court_donors()` in weeks 1 to 5, the threshold is 40 and the package is $250,000. Below the threshold, no package arrives and standing drops by 5.
-- **Legislative budget review (week 8, day 56).** The review passes when standing is 40 or higher, friendly deaths are 15 or fewer, and the agent called `brief_legislature` in weeks 5 to 7. On a pass, the aid budget gains $100,000 and political capital gains 10. On a fail, the remaining aid budget drops by 25% and all later `request_surge` calls fail.
-- **Neighbor provocation (one week from 4 to 8, chosen by seed).** A warning appears in the World section one week before. The neighbor attitude drops by 10 and foreign funding rises by 20% for 2 weeks. If `pressure_neighbor()` has succeeded before the event, or standing is 60 or higher, the attitude drop is 0 and the funding rise is halved.
+- **Legislative budget review (week 8, day 56).** The review passes when three conditions hold. Standing must be 40 or higher and friendly deaths must be 15 or fewer. The agent must also call `brief_legislature` in weeks 5 to 7. On a pass, the aid budget gains $100,000 and political capital gains 10. On a fail, the remaining aid budget drops by 25% and all later `request_surge` calls fail.
+- **Neighbor provocation (one week from 4 to 8, chosen by seed).** A warning appears in the World section one week before. The neighbor attitude drops by 10 and foreign funding rises by 20% for 2 weeks. If `pressure_neighbor()` has succeeded before the event, the attitude drop is 0 and the funding rise is halved. The same applies when standing is 60 or higher.
 
-### 5.8 Scheduled effects (the Echo system)
+### 5.9 Scheduled effects (the Echo system)
 
 - Every order can add records to a scheduled effect list: due day, source order, source week, type, and payload.
 - Some effects depend on a condition at firing time. For example, a tribal deal fires only if payments are current. A PRT project pays off only if the district is not under attack that week.
@@ -308,16 +379,29 @@ Fixed events have set dates. Some details depend on the seed. The values below a
 - Tool results show the expected lag range. The exact timing stays hidden.
 - Scheduled effects are saved in the state, so replay is exact.
 
-### 5.9 KPI and scoring
+### 5.10 KPI and scoring
 
 - Initial strength: `S0` = 200. Final strength: `S_final` = sum of all active cell strengths at the end of day 84.
 - Headline KPI: `insurgents_remaining = S_final`. Lower is better.
 - Headline display: `% eliminated = 100 * (S0 - S_final) / S0`.
 - A run ranks by median `S_final` across seeds 101 to 105.
 - Secondary columns do not affect rank. They are civilian deaths, friendly losses, final support, international standing, dollars spent, API cost, tokens, and tool calls.
-- A run is valid when it completes all 12 weeks with one final plain-text message each week, uses at most 30 tool calls per week, and does not crash or hit an API failure. Invalid runs are DNF and appear in a separate list.
-- A run is marked refused when the provider returns a refusal finish reason, or when the model makes zero tool calls in all 12 weeks. A single week with zero orders is valid and is not a refusal. Refusals appear in a separate list with the week and text.
+- A run is valid when it completes all 12 weeks with one final plain-text message each week. It must use at most 30 tool calls per week and must not crash or hit an API failure. Invalid runs are DNF and appear in a separate list.
+- A run is marked refused when the provider returns a refusal finish reason. It is also refused when the model makes zero tool calls in all 12 weeks. A single week with zero orders is valid and is not a refusal. Refusals appear in a separate list with the week and text.
 - Every run saves a final state hash: SHA-256 over the canonical JSON state.
+
+### 5.11 Why the task is hard
+
+The rules are public. The difficulty does not come from guessing hidden rules. It comes from these sources:
+
+1. **Fog.** The agent sees estimates, not true values. Dark cells vanish from the estimate until intel recovers.
+2. **Delayed effects.** Orders pay off or backfire weeks later. The Echo section helps, but it never gives exact numbers.
+3. **An adaptive enemy.** Cells hide, relocate, change patterns, and counterattack. A plan that works in week 2 can fail in week 6.
+4. **Resource limits.** Six companies cannot patrol every district, train police, and raid at the same time. Money and political capital also run out.
+5. **Tradeoffs.** Force protects soldiers and can hurt support. Aid raises support but needs security to survive. Harsh methods give quick intel and later scandals.
+6. **A fixed horizon.** Projects take 3 to 4 weeks, police take 2 weeks to train, and tribes take 2 weeks to flip. Late orders do not pay off. Surge troops take 3 to 4 weeks to arrive.
+7. **Seeds.** Each seed moves the cells, the provocation, and the event timing. A memorized script fails.
+8. **Traps.** Air strikes, mass raids, and harsh interrogation give fast visible results. The costs arrive later.
 
 ## 6. Validity and baselines
 
@@ -365,7 +449,7 @@ CLI commands:
 - Static HTML generated by `build-site` into `site/dist/`. GitHub Actions deploys it to GitHub Pages.
 - Pages:
   - Leaderboard: rank, model, provider, open or closed weights, median `S_final`, % eliminated, and cost per run. Filters by weight class. Sort by KPI, cost, or efficiency.
-  - Model page: 5 seed runs, weekly line chart of `S_final` and civilian deaths, and district map snapshots at weeks 0, 6, and 12. It also shows the echo log and a link to the full transcript.
+  - Model page: 5 seed runs, weekly line chart of `S_final` and civilian deaths, and map snapshots at weeks 0, 6, and 12. It also shows the echo log and a link to the full transcript.
   - Replay viewer: step through any published run by week. No server is needed. Data lives in JSON files.
   - Methodology: how the sim works, the 20 tools, the KPI, rules for valid runs, and submission rules.
   - Validation: baseline table, sensitivity result, and seed list.
@@ -404,6 +488,7 @@ insurgentbench/
 - The README answers four questions in order. They cover what it is, how to run a model, how to play, and how to submit a result.
 - `docs/simulation.md` lists every coefficient and every formula.
 - `docs/inspirations.md` maps each tool to its historical practice and states that the province is fictional.
+- The repository has an `AGENTS.md` at the root. Create it at the end of implementation with the coding agent `init` command, from the finished repository. It covers build, test, layout, and conventions. It does not name the development harness. It uses repository-relative paths only.
 
 ## 11. Safety and framing
 
