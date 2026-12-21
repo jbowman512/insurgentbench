@@ -155,7 +155,12 @@ def _command_run(args) -> int:
     all_valid = True
     for seed in seeds:
         summary = run_episode(seed, provider, settings, out_dir)
-        print(f"seed {seed}: {summary['status']} kpi={summary['insurgents_remaining']}")
+        detail = summary.get("status_detail")
+        line = f"seed {seed}: {summary['status']}"
+        if detail:
+            line += f" ({detail})"
+        line += f" kpi={summary['insurgents_remaining']}"
+        print(line)
         if summary["status"] != "valid":
             all_valid = False
     return 0 if all_valid else 1

@@ -75,6 +75,7 @@ def test_load_run_config_accepts_full_config(tmp_path):
         ({"seeds": ["101"]}, "seeds"),
         ({"weights": "other"}, "weights"),
         ({"provider": "other"}, "provider"),
+        ({"base_url": "https:openrouter.ai/api/v1"}, "base_url"),
     ],
 )
 def test_load_run_config_rejects_invalid_values(tmp_path, data, message):

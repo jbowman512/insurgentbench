@@ -89,6 +89,8 @@ def load_run_config(path: Path) -> dict:
     for key in ("provider", "model", "base_url", "api_key_env", "out"):
         if key in data and (not isinstance(data[key], str) or not data[key]):
             raise ValueError(f"Invalid config value: {key}.")
+    if "base_url" in data and not data["base_url"].startswith(("http://", "https://")):
+        raise ValueError("Invalid config value: base_url.")
     if "provider" in data and data["provider"] not in _PROVIDERS:
         raise ValueError("Invalid config value: provider.")
     if "weights" in data and data["weights"] not in _WEIGHTS:
