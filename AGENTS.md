@@ -1,0 +1,48 @@
+# Repository Guide
+
+## Install
+
+Run this command from the repository root:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+## Test
+
+Run the full suite with `pytest -q`. Run one file with `pytest tests/test_package.py -v`.
+
+## Run
+
+Use these commands from the repository root:
+
+```bash
+insurgentbench run --provider openai --model MODEL_ID --out results
+insurgentbench play --seed 101
+insurgentbench verify results/openai/MODEL_SLUG/seed-101.json
+insurgentbench baseline --out results/baselines
+insurgentbench build-site --results results --out site/dist --site site
+```
+
+## Layout
+
+- `src/insurgentbench/engine/` holds the pure engine and state model.
+- `src/insurgentbench/agents/` holds providers, prompts, cost, loop, and verification.
+- `src/insurgentbench/baselines/` holds scripted policies.
+- `src/insurgentbench/sitegen/` holds the static site builder.
+- `src/insurgentbench/cli.py` holds the command line interface.
+- `src/insurgentbench/human.py` holds terminal play mode.
+- `site/` holds templates and static assets.
+- `tests/` holds pytest tests.
+- `docs/` holds user docs and design records.
+- `results/` holds published runs and baseline output.
+
+## Rules
+
+- Keep the engine pure and deterministic. Take randomness only from `src/insurgentbench/engine/rng.py`.
+- Import `check` and `roll` directly from `.rng` in engine modules.
+- Keep runtime dependencies to `httpx` and `jinja2`. Use `pytest` for tests.
+- Write user-facing docs, CLI help, and commit messages in Simplified Technical English.
+- Use repository-relative paths only. Do not add home-directory paths.
+- Keep all 20 tools and their costs in sync across the engine, docs, and tests.
+- Run `pytest -q` before a commit.
