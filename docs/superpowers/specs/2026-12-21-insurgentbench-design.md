@@ -298,7 +298,7 @@ The engine tracks the following per day. Coefficients live in one module and are
 - **External actors.** Four hidden attitudes: coalition partners, neighboring state, donor bloc, and international press. Standing is the average. Casualties and scandals lower it. Successes, embeds, and observers raise it. The neighbor's attitude controls sanctuary and foreign funding.
 ### 5.7 The insurgency as an adversary
 
-The insurgency is not a static pool of fighters. It is three networks that watch the province, react to pressure, and hit back. The engine runs all insurgent decisions. They use the seed and the game state, not a language model.
+The insurgency is not a static pool of fighters. It is three networks that watch the province, react to pressure, and hit back. The engine runs all insurgent decisions with rules. It uses the seed and the game state. It has no language model.
 
 #### Networks and cells
 
@@ -308,18 +308,70 @@ The insurgency is not a static pool of fighters. It is three networks that watch
 - Each cell belongs to one network. A cell has strength, a local leader with a quality value, safe houses, activity, and morale. Its mode is `active`, `warned`, `dark`, or `dispersed`.
 - Cells know the security presence in their district, the local support level, and government operations in the last 2 weeks. They do not see the agent's current-week order queue.
 
-#### Weekly insurgent turn
+#### How the enemy engine works
 
-The engine runs the insurgent turn each day, after government orders resolve and before attacks. Each network and cell follows these rules:
+The enemy is a rule-based policy. At set points, the engine computes a score or a chance from the current state. Then it compares the chance with a seeded random roll.
 
-1. **Read pressure.** A cell scores pressure in its district. Patrols in `presence` or `protect` posture, police, walls, checkpoints, ISR, and recent raids add pressure.
-2. **Choose a mode.**
-   - High pressure or a recent hit makes a cell go `dark` for 1 to 2 weeks. A dark cell makes no attacks and sends no comms. It moves only at night. Intel on it decays by one step each week.
-   - A cell with a warning becomes `warned` for the week. A cell gets a warning from high local support, a comms call, or a leader with high quality. A warned cell has a higher chance to evade a raid or slip out of a cordon. If it has at least 30 fighters, it can `disperse` into two cells. One part stays and one moves to a neighbor.
-   - A cell with low pressure, good funding, and enough strength can `intensify`. It gets one extra attack chance or a larger operation that week.
-   - A cell in a network that took losses in the last 4 weeks can schedule a counterattack. The counterattack rules are below.
-3. **Recruit and resupply.** Strength changes through recruitment and losses (section 5.6). Funding comes from local extortion, foreign funding, and neighbor sanctuary. Cells with strong funding can pay for attacks on hard targets.
-4. **Attack.** An active cell picks a target from its menu. The attack chance depends on strength, activity, funding, local support, and the district's security. Each successful attack raises grievance and lowers support. Each failed attack exposes the cell and raises intel for the district.
+**Timing.** The engine plans the insurgent week at the end of the previous week, from the closing state. The plan cannot see the agent's coming orders. The engine resolves the plan day by day. The real security on the attack day sets the attack success chance. A patrol ordered this week can still stop a planned attack.
+
+**Daily resolution order.** Each day runs in this order:
+
+1. Apply government effects that are due today.
+2. Apply government orders that are active today.
+3. Resolve scheduled insurgent attacks that are due today.
+4. Run comms signal checks.
+5. Update intel.
+6. Apply recruitment and resupply.
+7. Update support, grievance, and economy.
+8. Write record entries.
+
+**Seeded rolls.** Each chance uses a roll from 0 to 1. The roll comes from a hash of the seed, week, day, check name, and entity ID. The check succeeds when the roll is below the chance. Every roll writes an audit entry with the check name, entity, chance, roll, and result. Audit entries go into the run file and never appear in the prompt.
+
+**Weekly cell plan.** At the end of week n, the engine plans week n+1 for each cell in ID order. The weights below are starting points. Baseline tests tune them.
+
+1. **Pressure score.** Compute pressure `P` in the cell's district, from 0 to 1. A company on `presence` adds 0.15, on `protect` adds 0.25, and on `recon` adds 0.05. Police capacity adds up to 0.25. A checkpoint adds 0.10, a wall 0.15, active ISR 0.10, a government raid in the last 2 weeks 0.30, and an active tribal deal 0.20. Cap `P` at 1.
+2. **Dark cells.** A dark cell stays dark until its dark period ends. Then it returns to `active` and plans normally.
+3. **Relocate.** A cell with `P` of 0.5 or more checks its neighbors. If a neighbor has pressure at least 0.2 lower, the relocation chance is `0.3 + 0.5 * (P - P_neighbor)`, capped at 0.8. On success, the cell moves to the best neighbor and does not attack this week.
+4. **Go dark after a hit.** A cell lost fighters to a government operation in the last 2 weeks. It has a dark chance of `0.4 + 0.4 * P`. On success, it goes dark for 1 or 2 weeks and does not attack this week.
+5. **Counterattack.** The engine checks each network for a new retaliation. It needs a grudge from the last 4 weeks and an active cell with 15 or more fighters. The delay is `1 + floor(roll * 4)` weeks. Commander quality of 0.7 or more cuts the delay by 1 week, to a minimum of 1. The target comes from a weighted roll among targets linked to the trigger.
+6. **Attack.** An active cell that did not move or go dark gets an attack chance:
+
+   `p_attack = min(0.85, 0.25 * activity * (1 - 0.7 * P) * (0.5 + 0.5 * (1 - support)) * (0.5 + 0.5 * funding) * min(1, strength / 25))`
+
+   On success, the engine picks a type and a day from 1 to 7. The attack enters the schedule. A cell with `P` below 0.3, funding of 0.5 or more, and strength of 20 or more rolls a second attack chance (the `intensify` rule).
+7. **Disperse.** A warned cell with 30 or more fighters and `P` of 0.4 or more has a disperse chance of 0.5. On success, it splits into two cells. One stays and one moves to the best neighbor. Both cells become active next week.
+
+**Attack type weights.** The engine drops types that do not fit the cell. Then it picks a type by weighted roll.
+
+| Attack type | Eligible when | Weight |
+|---|---|---|
+| Hit and run | Always | 4 |
+| Roadside bomb | Funding is 0.4 or more | 3 |
+| Assassination | Support is 0.45 or less, or a tribal deal is active, or admin presence is 0.4 or more | 2 |
+| Project attack | An active or complete project is in the district | 3 |
+| Intimidation | Government support is 0.5 or more | 2 |
+| Mass-casualty attack | Comms is `encrypted`, funding is 0.8 or more, leader quality is 0.7 or more, strength is 40 or more, and the network has not used one yet | 1 |
+
+**Attack resolution.** On the attack day, the engine computes:
+
+`p_success = base * min(1, strength / 25) * (0.5 + 0.5 * funding) * (1 - 0.6 * security) * (1 + 0.2 * (1 - support))`
+
+The starting `base` values are: hit and run 0.45, roadside bomb 0.40, assassination 0.35, project attack 0.50, intimidation 0.60, and mass-casualty attack 0.35. The `security` value comes from the patrol posture, police, checkpoint, wall, and ISR that are active on that day. On success, the engine applies the attack effect. On failure, the cell loses 1 to 3 fighters and district intel rises by 0.15. The cell goes dark for 1 week.
+
+**Target weights for counterattacks.** A checkpoint or site in the trigger district has weight 40. A patrol or troop route has 25. An official has 15. A tribal leader with an active deal has 10. An aid project has 10. The engine drops targets that do not exist, then picks by weighted roll.
+
+**Threat warning.** The Monday briefing checks the week's scheduled attacks. The briefing shows a Threat line when district intel is at least 0.55 for a counterattack or 0.65 for another attack. The line gives the district, the target type, and a confidence label from the intel value. Below the threshold, the briefing shows no line.
+
+**Comms detection.** Each day, a network generates signal exposure `E` from 0 to 1. This applies when the network has `phone` or `encrypted` comms and at least one active cell. Active cells and recent coordination raise `E`. `encrypted` comms lower `E`. The detection chance is `E * (0.10 + 0.25 * isr_in_network_district + 0.10 * intel)`. On success, network intel rises to high for 1 week and the leader location becomes known for `target_leader`.
+
+#### Cell modes
+
+- High pressure or a recent hit makes a cell go `dark`. A dark cell makes no attacks and sends no comms. It moves only at night. Intel on it decays by one step each week.
+- A warned cell has a higher chance to evade a raid or slip out of a cordon. A cell gets a warning from high local support, a comms call, or a leader with high quality.
+- A warned cell with 30 or more fighters can `disperse` into two cells. One part stays and one moves to a neighbor.
+- A cell with low pressure, good funding, and enough strength can `intensify` and roll a second attack chance.
+- A cell in a network that took losses in the last 4 weeks can schedule a counterattack.
+- Cells recruit and resupply by section 5.6. Funding comes from local extortion, foreign funding, and neighbor sanctuary.
 
 #### Attack menu
 
@@ -339,7 +391,7 @@ Cells hit back when the government hits them.
 - **Grudge memory:** a network records each government operation that killed or captured its fighters. It also records operations that killed civilians, raided a home, or struck a leader. The record holds the week, the district, and the operation type. The memory lasts 4 weeks.
 - **Retaliation trigger:** at most one pending retaliation per network. A new trigger replaces the old one. A network needs at least one active cell with 15 or more fighters to schedule one.
 - **Delay:** the engine schedules the attack 1 to 4 weeks after the trigger. The seed and the commander quality set the delay.
-- **Target:** the engine picks a target linked to the trigger. The target can be the unit or district that ran the operation, the official who ordered it, a checkpoint near the site, or a cooperating tribal leader. The target type uses the attack menu.
+- **Target:** the engine picks a target linked to the trigger. The target can be the unit or district that ran the operation. It can also be the official who ordered it, a checkpoint near the site, or a cooperating tribal leader. The target type uses the attack menu.
 - **Warning:** the agent can get a warning 1 week before a planned counterattack. A high intel level in the district shows a Threat line in the briefing. The line names the district, the likely target type, and a confidence label. Lower intel gives no warning.
 - **Effect:** a successful counterattack kills security forces or officials, damages a project, or kills civilians. A failed counterattack exposes the cell and can reveal the network.
 
