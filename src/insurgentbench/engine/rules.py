@@ -1,17 +1,14 @@
 from .dynamics import run_daily_dynamics
 from .events import fire_due_effects
-from .insurgent import plan_insurgency, resolve_attacks_due, run_comms_checks
+from .insurgent import resolve_attacks_due, run_comms_checks
 from .models import GameState
 from .orders import resolve_order_day
+from .state_ops import change_standing, observers_active
 
 
 def resolve_week(state: GameState) -> None:
     week_start = (state.week - 1) * 7 + 1
     week_end = state.week * 7
-    preserved = [attack for attack in state.planned_attacks if attack.day >= week_start]
-    plan_insurgency(state)
-    if preserved:
-        state.planned_attacks = preserved + state.planned_attacks
     for day in range(week_start, week_end + 1):
         state.day = day
         fire_due_effects(state, day)
@@ -38,6 +35,14 @@ def finish_week(state: GameState) -> None:
         for district_id, counts in patrols.items()
         if sum(counts.values()) > 0
     }
+    coeffs = state.coeffs
+    for district in state.districts.values():
+        if district.press_embed and district.incident_week != state.week:
+            change_standing(state, coeffs.press_embed_standing_gain, actor="press")
+    if observers_active(state) and not any(
+        district.incident_week == state.week for district in state.districts.values()
+    ):
+        change_standing(state, coeffs.observer_standing_gain, actor="press")
     insurgents = sum(cell.strength for cell in state.cells.values())
     support_mean = (
         sum(district.support for district in state.districts.values()) / len(state.districts)

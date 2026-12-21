@@ -172,7 +172,7 @@ def _world_lines(state: GameState) -> list[str]:
     for key in ("coalition", "neighbor", "donors", "press"):
         attitude = state.attitudes.get(key, 50.0) / 100.0
         lines.append(f"{names[key]}: {_support_label(attitude)}.")
-    if state.observers_until_day >= state.day:
+    if state.observers_start_day <= state.day <= state.observers_until_day:
         lines.append("International observers: present in the province.")
     if any(
         effect.kind == "fixed_neighbor_provocation"
@@ -278,17 +278,28 @@ def render_briefing_text(briefing: dict) -> str:
     return "\n".join(lines)
 
 
+_STRENGTH_BOUNDS = {
+    "small": (1, 9),
+    "medium": (10, 24),
+    "large": (25, 49),
+    "very_large": (50, 200),
+}
+
+
 def weekly_report_text(state: GameState) -> str:
-    known_total = 0
+    low = 0
+    high = 0
     estimate = "unknown"
     for cell in state.cells.values():
         info = estimate_cell(state, cell)
         if info is None or info["strength_label"] == "unknown":
             estimate = "unknown"
             break
-        known_total += cell.strength
+        bounds = _STRENGTH_BOUNDS[info["strength_label"]]
+        low += bounds[0]
+        high += bounds[1]
     else:
-        estimate = str(known_total)
+        estimate = f"{low}-{high}"
     echo = _echo_lines(state)[-5:]
     lines = [
         f"Week {state.week} report",

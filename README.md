@@ -36,7 +36,7 @@ Run the scripted baselines:
 insurgentbench baseline --out results/baselines
 ```
 
-Replay a result file and check its state hash and KPI:
+Replay a result file and check it against the transcript:
 
 ```bash
 insurgentbench verify results/openai/MODEL_SLUG/seed-101.json
@@ -64,7 +64,7 @@ deploy_patrol district=D1 companies=2 posture=protect
 
 ## Submit a result
 
-Fork the repository and add your result files under `results/<provider>/<model-slug>/`. Run `insurgentbench verify` on each `.json` summary file. Commit the summary file and the matching `.jsonl` transcript. Open a pull request. The main table lists only maintainer or CI runs. Community runs get a community label until a maintainer reruns the model.
+Fork the repository and add your result files under `results/community/<provider>/<model-slug>/`. Run `insurgentbench verify` on each `.json` summary file. Commit the summary file and the matching `.jsonl` transcript. Open a pull request. The main table lists only maintainer or CI runs. Community runs get a community label until a maintainer reruns the model.
 
 Read `docs/contributing.md` for the full process.
 
@@ -77,7 +77,7 @@ InsurgentBench has 20 tools. Each tool returns a queued order and an expected la
 | `deploy_patrol` | No money cost. Uses 1 to 3 companies. |
 | `cordon_and_search` | No money cost. Uses 2 or more companies. |
 | `night_raid` | No money cost. Uses 1 to 2 companies. |
-| `target_leader` | No money cost. Needs high intelligence. |
+| `target_leader` | No money cost. Uses 1 company. Needs high intelligence. |
 | `air_strike` | 5 political capital. |
 | `assign_isr` | No money cost. Two ISR assets per week. |
 | `build_checkpoint` | $10,000 for a checkpoint. $40,000 for a wall. |

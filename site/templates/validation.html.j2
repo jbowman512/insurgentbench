@@ -3,6 +3,7 @@
 {% block content %}
 <h1>Validation</h1>
 {% if baseline %}
+<p>Official seeds: {{ baseline.seeds|join(", ") }}. Coefficient scale: {{ baseline.scale }}.</p>
 <table>
   <thead>
     <tr>
@@ -12,17 +13,36 @@
     </tr>
   </thead>
   <tbody>
-    {% for policy, rows in baseline.results.items() %}
-    {% for row in rows %}
+    {% for row in baseline.rows %}
     <tr>
-      <td>{{ policy }}</td>
+      <td>{{ row.policy }}</td>
       <td>{{ row.seed }}</td>
-      <td>{{ row.insurgents_remaining }}</td>
+      <td>{{ row.kpi }}</td>
     </tr>
-    {% endfor %}
     {% endfor %}
   </tbody>
 </table>
+{% if baseline.sensitivity_rows %}
+<h2>Sensitivity result</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Scale</th>
+      <th>Policy</th>
+      <th>Median insurgents_remaining</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in baseline.sensitivity_rows %}
+    <tr>
+      <td>{{ row.scale }}</td>
+      <td>{{ row.policy }}</td>
+      <td>{{ row.median }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 {% else %}
 <p>No baseline results.</p>
 {% endif %}

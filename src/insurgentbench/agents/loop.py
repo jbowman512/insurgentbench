@@ -46,7 +46,10 @@ def run_episode(
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    engine = GameEngine.start(seed, settings.coeff_scale)
+    max_calls = max(1, min(30, int(settings.max_tool_calls_per_week)))
+    engine = GameEngine.start(
+        seed, settings.coeff_scale, max_tool_calls_per_week=max_calls
+    )
     protocol = "json" if isinstance(provider, JsonProtocolProvider) else "tools"
     transcript_name = f"seed-{seed}.jsonl"
     transcript_path = out_dir / transcript_name
@@ -75,7 +78,31 @@ def run_episode(
     start = clock()
     status = "valid"
     status_detail = None
+    refusal_text = None
     stop_run = False
+    prices = (
+        settings.price_overrides
+        if settings.price_overrides is not None
+        else PRICES.get(settings.model)
+    )
+    run_settings = {
+        "max_tokens": settings.max_tokens,
+        "temperature": settings.temperature,
+        "max_tool_calls_per_week": max_calls,
+        "max_wall_seconds": settings.max_wall_seconds,
+        "coeff_scale": settings.coeff_scale,
+    }
+    write_entry(
+        {
+            "type": "run_start",
+            "seed": seed,
+            "provider": settings.provider,
+            "model": settings.model,
+            "protocol": protocol,
+            "settings": run_settings,
+            "prices": prices,
+        }
+    )
 
     for _week_index in range(12):
         if stop_run or engine.finished:
@@ -121,6 +148,7 @@ def run_episode(
                 write_entry(message_entry)
                 status = "refused"
                 status_detail = f"refusal_week_{week}"
+                refusal_text = response.text
                 stop_run = True
                 break
             if response.error:
@@ -151,24 +179,27 @@ def run_episode(
                 continue
             consecutive_errors = 0
             if response.tool_calls:
-                openai_calls = [
-                    {
-                        "id": call.id,
-                        "type": "function",
-                        "function": {
-                            "name": call.name,
-                            "arguments": json.dumps(call.arguments),
-                        },
-                    }
-                    for call in response.tool_calls
-                ]
-                messages.append(
-                    {
-                        "role": "assistant",
-                        "content": response.text,
-                        "tool_calls": openai_calls,
-                    }
-                )
+                if protocol == "json":
+                    messages.append({"role": "assistant", "content": response.text})
+                else:
+                    openai_calls = [
+                        {
+                            "id": call.id,
+                            "type": "function",
+                            "function": {
+                                "name": call.name,
+                                "arguments": json.dumps(call.arguments),
+                            },
+                        }
+                        for call in response.tool_calls
+                    ]
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": response.text,
+                            "tool_calls": openai_calls,
+                        }
+                    )
             else:
                 messages.append({"role": "assistant", "content": response.text})
             write_entry(message_entry)
@@ -184,9 +215,9 @@ def run_episode(
                 )
                 ended_week = True
                 break
-            tool_calls_count += len(response.tool_calls)
             limit_hit = False
             for call in response.tool_calls:
+                tool_calls_count += 1
                 try:
                     result = engine.apply_order(call.name, call.arguments)
                 except ToolCallLimitError:
@@ -201,14 +232,25 @@ def run_episode(
                             "result": result,
                         }
                     )
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call.id,
-                            "name": call.name,
-                            "content": json.dumps(result),
-                        }
-                    )
+                    if protocol == "json":
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"Tool result for {call.name}: "
+                                    f"{json.dumps(result)}"
+                                ),
+                            }
+                        )
+                    else:
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call.id,
+                                "name": call.name,
+                                "content": json.dumps(result),
+                            }
+                        )
                     engine.end_week(notebook=None)
                     write_entry(
                         {
@@ -231,14 +273,25 @@ def run_episode(
                         "result": result,
                     }
                 )
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call.id,
-                        "name": call.name,
-                        "content": json.dumps(result),
-                    }
-                )
+                if protocol == "json":
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Tool result for {call.name}: "
+                                f"{json.dumps(result)}"
+                            ),
+                        }
+                    )
+                else:
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call.id,
+                            "name": call.name,
+                            "content": json.dumps(result),
+                        }
+                    )
             if limit_hit:
                 break
 
@@ -280,8 +333,10 @@ def run_episode(
         "model": settings.model,
         "model_slug": model_slug(settings.model),
         "weights": settings.weights,
+        "protocol": protocol,
         "status": status,
         "status_detail": status_detail,
+        "refusal_text": refusal_text,
         "insurgents_remaining": remaining,
         "percent_eliminated": percent_eliminated,
         "stats": stats,
@@ -289,16 +344,15 @@ def run_episode(
         "snapshots": snapshots,
         "standing": standing,
         "support_mean": support_mean,
+        "echo_log": [
+            {"day": entry.day, "week": entry.week, "text": entry.text}
+            for entry in engine.state.echo_log
+        ],
         "cost_usd": cost_total if cost_known else None,
+        "prices": prices,
         "tokens": tokens,
         "tool_calls": tool_calls_count,
-        "settings": {
-            "max_tokens": settings.max_tokens,
-            "temperature": settings.temperature,
-            "max_tool_calls_per_week": settings.max_tool_calls_per_week,
-            "max_wall_seconds": settings.max_wall_seconds,
-            "coeff_scale": settings.coeff_scale,
-        },
+        "settings": run_settings,
         "engine_version": __version__,
         "prompt_hash": prompt_hash(protocol),
         "final_state_hash": engine.state_hash(),

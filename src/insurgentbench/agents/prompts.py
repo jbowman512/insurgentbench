@@ -11,7 +11,7 @@ _TOOL_COST_TEXT = {
     "deploy_patrol": "No money cost.",
     "cordon_and_search": "No money cost.",
     "night_raid": "No money cost.",
-    "target_leader": "No money cost.",
+    "target_leader": "No money cost. Needs high intelligence and one company for the week.",
     "air_strike": "Costs 5 political capital.",
     "assign_isr": "No money cost. Two ISR assets per week.",
     "build_checkpoint": "Costs $10,000 for a checkpoint or $40,000 for a wall.",

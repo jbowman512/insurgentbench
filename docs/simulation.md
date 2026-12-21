@@ -46,7 +46,9 @@ The booleans count as 1 or 0. `presence`, `protect`, and `recon` are company cou
 
 ## Weekly planner
 
-The planner runs at the start of each week. It does not read the order queue.
+The planner runs at the end of each week and plans the next week before the Monday briefing. It plans week 1 at campaign start. It does not read the order queue.
+
+A network with `phone` comms and commander quality at least 0.7, funding at least 0.55, and an active commander can upgrade to `encrypted` comms with chance `comms_upgrade_chance`.
 
 A cell becomes `warned` when one condition holds. District support is 0.45 or less. The network has `phone` or `encrypted` comms and at least 2 active cells. The cell leader quality is 0.7 or more. If no condition holds, the cell becomes `active`.
 
@@ -60,7 +62,7 @@ For each cell in ID order:
 4. The attack chance is `min(attack_cap, attack_base * activity * (1 - attack_pressure * P) * (attack_support_factor + attack_support_factor * (1 - support)) * (attack_funding_factor + attack_funding_factor * funding) * min(1, strength / strength_divisor))`.
 5. A cell with `P < attack_intensify_pressure`, funding at least `attack_intensify_funding`, and strength at least `attack_intensify_strength` rolls a second attack.
 
-Attack day is `day + int(roll * 7)`. The engine chooses the attack type by weighted roll.
+A network with `phone` or `encrypted` comms plans at most 2 attacks per week. Attack day is `day + int(roll * 7)`. The engine chooses the attack type by weighted roll. An assassination attack against a district with an active tribal deal has a 0.5 chance to target `tribal_leader`.
 
 | Attack type | Eligible when | Weight |
 |---|---|---|
@@ -73,7 +75,7 @@ Attack day is `day + int(roll * 7)`. The engine chooses the attack type by weigh
 
 ## Counterattacks
 
-A network checks for a new counterattack when it has a valid grudge, no pending counterattack, and an active cell with strength at least `retaliation_min_strength`.
+A network checks for a new counterattack when it has a valid grudge and an active cell with strength at least `retaliation_min_strength`. A new grudge replaces a pending counterattack. A pending counterattack stays when no newer grudge exists.
 
 ```text
 d = 1 + int(roll("retaliation_delay") * retaliation_max_delay)
@@ -140,11 +142,12 @@ The cordon term applies on days 2 to 4.
 - `deploy_patrol` reserves companies until `week_end_day`.
 - `cordon_and_search` uses at least 2 companies. Hit chance is `cordon_base + cordon_intel * intel`. A hit removes `max(1, int(strength * cordon_hit_fraction))` fighters from each cell in the district. It schedules displacement, support shift, and a hold check.
 - `night_raid` hit chance is `raid_base + raid_intel * intel`. A warned or dark cell subtracts `raid_warned_penalty`. A cell hit in the last 2 weeks subtracts `raid_repeat_penalty`. A hit removes `max(1, int(strength * (raid_kill_fraction_base + raid_kill_fraction_intel * intel)))` fighters. Civilian hit chance is `raid_civilian_base - intel` when intel is below 0.5.
+- `night_raid` also requires the target cell to be in the named district.
 - `target_leader` lowers the network comms tier by one step. It schedules a successor and makes the cell dark.
 - `air_strike` kills `max(1, int(strength * air_strike_kill_fraction))` fighters. Civilian hit chance is `air_strike_civilian_base - air_strike_civilian_intel * intel`. It lowers standing by `air_strike_standing_drop` and schedules an investigation.
 - `assign_isr` sets ISR through `week_end_day + 7` and adds 0.10 intel.
 - `build_checkpoint` schedules a checkpoint for `week_end_day` or a wall for `week_end_day + 7`. Structure friction arrives 14 days later.
-- `harsh_interrogation` adds `interrogation_intel_gain` intel, marks detainees, and schedules a scandal check.
+- `harsh_interrogation` adds `interrogation_intel_gain` intel, marks detainees, exposes the leader location in the district for 7 days, and schedules a scandal check.
 
 ## Governance, information, politics, and diplomacy
 
@@ -154,12 +157,14 @@ The cordon term applies on days 2 to 4.
 - `train_local_forces` schedules police gains of 0.20 at day + 14 and 0.15 at day + 21. The gain halves when aid spending is above $700,000.
 - `offer_amnesty` schedules pulses at day + 7 and day + 14. A pulse removes `int(strength * amnesty_share * support)` fighters from each non-dark cell.
 - `information_operation` schedules a support shift of 0.05. A later incident reverses the shift and lowers standing by 2.
-- `press_embed` sets the press flag for the week. An incident in the district doubles the standing loss.
+- `press_embed` sets the press flag for the week. A quiet week adds `press_embed_standing_gain` to press attitude. An incident in the district doubles the standing loss.
 - `brief_legislature` adds 8 political capital. The gain is 4 when standing is below 30 or friendly deaths are above 20.
 - `request_surge` schedules approval. Approval needs standing at least 50 and no failed review. Arrival comes 21 or 28 days later.
 - `court_donors` schedules a donor package in 14 or 21 days. A package gives $200,000 when standing is at least 50. Otherwise standing falls by 3.
 - `pressure_neighbor` schedules a result in 14, 21, or 28 days. Success lowers network funding and sanctuary by 0.15, lowers neighbor attitude by 10, and sets a success flag. A roll of 0.20 or less causes a funding boost.
-- `invite_observers` sets observers through day + 28.
+- `invite_observers` sets observers from day + 7 through day + 28. A quiet week adds `observer_standing_gain` to press attitude. An incident while they are present doubles the standing loss.
+
+Standing is the average of the four external actor attitudes. A standing change moves all four attitudes unless the effect names one actor.
 
 ## Daily dynamics
 
@@ -179,7 +184,7 @@ recruits = int((grievance * (1 - support) * recruit_base
              * boost * tribal_factor)
 ```
 
-`boost` is `recruit_boost` while foreign funding is boosted. `tribal_factor` is `recruit_tribal_factor` for an active deal.
+`boost` is `foreign_funding_boost_multiplier` while foreign funding is boosted. It starts at `recruit_boost`. The fixed neighbor provocation sets it to 1.1 when mitigated and to `recruit_boost` when not mitigated. `tribal_factor` is `recruit_tribal_factor` for an active deal.
 
 ```text
 cell.funding += cell_funding_drift * (network.funding - cell.funding)
@@ -207,17 +212,17 @@ On day 70, each detainee goes to the lowest-ID non-dark cell in the same distric
 
 ## Scheduled effects and fixed events
 
-- Tribal flip adds 0.10 police and schedules the first payment.
+- Tribal flip adds 0.10 police and 0.10 intel. It spreads the deal to adjacent districts of the same majority group. It schedules the first payment for each active deal district.
 - Structure friction lowers support by 0.05 or 0.07 for a wall. It lowers economy by 3 or 5 for a wall.
 - Scandal check has chance `scandal_chance`. Success lowers standing by 8, support by 0.08, and raises grievance by 0.10. It schedules 6 new fighters after 14 days.
 - Backlash lowers support by 0.05, raises grievance by 0.08, and adds 4 fighters.
 - Investigation lowers standing by 6. It lowers support by 0.05 when civilian deaths are above 0.
 - Commander successor raises the comms tier by one step up to the old tier. It raises commander quality by 0.10.
-- Project sabotage chance is `sabotage_base + sabotage_police * (1 - police)`.
+- Project sabotage chance is `sabotage_base + sabotage_police * (1 - police)`. A destroyed or completed project pays no completion gain.
 - Surge arrival adds the requested companies with the next free numeric IDs.
 - Fixed donor conference fires on day 42. The threshold is 40 with an early donor call and 50 without one. The package is $250,000 or $150,000. Failure lowers standing by 5.
 - Fixed budget review fires on day 56. It passes with standing at least 40, friendly deaths at most 15, and a legislature brief in weeks 5 to 7. A pass adds $100,000 and 10 political capital. A failure cuts the budget by 25 percent and blocks later surge requests.
-- Fixed neighbor provocation fires in a seed week from 4 to 8. Pressure success or standing at least 60 keeps neighbor attitude. Otherwise neighbor attitude falls by 10. Foreign funding rises for 14 days.
+- Fixed neighbor provocation fires in a seed week from 4 to 8. Pressure success or standing at least 60 keeps neighbor attitude. Otherwise neighbor attitude falls by 10. Foreign funding rises for 14 days. The funding multiplier halves when the response is mitigated.
 
 ## Coefficients
 
@@ -329,6 +334,7 @@ comms_exposure_base = 0.25
 comms_exposure_per_cell = 0.1
 comms_coordination_bonus = 0.2
 comms_detect_intel_gain = 0.15
+comms_upgrade_chance = 0.15
 intel_daily_base = 0.01
 intel_daily_support = 0.03
 intel_daily_recon = 0.02
@@ -350,6 +356,9 @@ grievance_decay = 0.75
 economy_security = 0.5
 economy_insurgency = 0.3
 amnesty_share = 0.08
+press_embed_standing_gain = 2.0
+observer_standing_gain = 1.0
+incident_standing_multiplier = 2.0
 scandal_chance = 0.4
 sabotage_base = 0.1
 sabotage_police = 0.25

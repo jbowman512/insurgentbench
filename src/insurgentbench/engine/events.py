@@ -5,7 +5,7 @@ from .insurgent import pressure
 from .models import Cell, Company, GameState, ScheduledEffect
 from .rng import check, roll
 from .scenarios import neighbors
-from .state_ops import add_echo, schedule_effect
+from .state_ops import add_echo, change_standing, recompute_standing, schedule_effect
 
 HANDLERS: dict[str, Callable[[GameState, ScheduledEffect], None]] = {}
 
@@ -99,18 +99,29 @@ def _tribal_flip(state: GameState, effect: ScheduledEffect) -> None:
     district = _district_for(state, effect)
     if district is None or district.tribal_deal != "negotiating":
         return
-    district.tribal_deal = "active"
-    district.police = min(1.0, district.police + 0.10)
     due_day = effect.due_day + 14
-    district.tribal_deal_next_payment_day = due_day
-    schedule_effect(
-        state,
-        due_day,
-        effect.source,
-        "tribal_payment",
-        district_id=district.id,
-        payload={"district_id": district.id},
-    )
+    affected = [district]
+    for neighbor_id in neighbors(state, district.id):
+        neighbor = state.districts[neighbor_id]
+        if neighbor.majority_group == district.majority_group:
+            neighbor.intel = min(1.0, neighbor.intel + 0.10)
+            if neighbor.tribal_deal == "none":
+                neighbor.tribal_deal = "active"
+                neighbor.tribal_deal_next_payment_day = due_day
+                affected.append(neighbor)
+    for target in affected:
+        target.tribal_deal = "active"
+        target.police = min(1.0, target.police + 0.10)
+        target.intel = min(1.0, target.intel + 0.10)
+        target.tribal_deal_next_payment_day = due_day
+        schedule_effect(
+            state,
+            due_day,
+            effect.source,
+            "tribal_payment",
+            district_id=target.id,
+            payload={"district_id": target.id},
+        )
     add_echo(state, f"Tribal deal in {district.id}: the group is now active.")
 
 
@@ -155,7 +166,7 @@ def _support_shift(state: GameState, effect: ScheduledEffect) -> None:
     if effect.payload.get("requires_no_incident") and district.incident_week >= state.week - 1:
         district.support = _clamp(district.support - delta, 0.0, 1.0)
         standing_penalty = abs(effect.payload.get("standing", 0))
-        state.standing = max(0.0, state.standing - standing_penalty)
+        change_standing(state, -standing_penalty)
         add_echo(
             state,
             f"Information operation in {district.id} reversed: a later incident contradicted the message.",
@@ -208,7 +219,7 @@ def _scandal_check(state: GameState, effect: ScheduledEffect) -> None:
     if district is None:
         return
     if check(state, "scandal", district.id, state.coeffs.scandal_chance):
-        state.standing = max(0.0, state.standing - 8.0)
+        change_standing(state, -8.0)
         district.support = max(0.0, district.support - 0.08)
         district.grievance = min(1.0, district.grievance + 0.10)
         schedule_effect(
@@ -246,7 +257,7 @@ def _backlash(state: GameState, effect: ScheduledEffect) -> None:
 @_handler("investigation")
 def _investigation(state: GameState, effect: ScheduledEffect) -> None:
     district = _district_for(state, effect)
-    state.standing = max(0.0, state.standing - 6.0)
+    change_standing(state, -6.0)
     if district is not None and effect.payload.get("civilian_deaths", 0) > 0:
         district.support = max(0.0, district.support - 0.05)
     place = district.id if district is not None else "the province"
@@ -278,7 +289,7 @@ def _commander_successor(state: GameState, effect: ScheduledEffect) -> None:
 def _project_complete(state: GameState, effect: ScheduledEffect) -> None:
     project_id = effect.payload.get("project_id")
     project = next((p for p in state.projects if p.id == project_id), None)
-    if project is None:
+    if project is None or project.status != "building":
         return
     district = state.districts[project.district_id]
     if project.source == "prt":
@@ -361,7 +372,7 @@ def _donor_package(state: GameState, effect: ScheduledEffect) -> None:
         state.budget += 200_000
         add_echo(state, "Donor outreach: an aid package of $200,000 arrived.")
     else:
-        state.standing = max(0.0, state.standing - 3.0)
+        change_standing(state, -3.0, actor="donors")
         add_echo(state, "Donor outreach: the aid package failed.")
 
 
@@ -372,6 +383,7 @@ def _neighbor_pressure(state: GameState, effect: ScheduledEffect) -> None:
             network.funding = max(0.0, network.funding - 0.15)
             network.sanctuary = max(0.0, network.sanctuary - 0.15)
         state.attitudes["neighbor"] = max(0.0, state.attitudes.get("neighbor", 50.0) - 10.0)
+        recompute_standing(state)
         state.pressure_neighbor_succeeded = True
         add_echo(state, "Neighbor pressure: foreign funding and sanctuary fell.")
     else:
@@ -421,7 +433,7 @@ def _fixed_donor_conference(state: GameState, effect: ScheduledEffect) -> None:
         state.budget += package
         add_echo(state, f"Donor conference: an aid package of ${package:,} arrived.")
     else:
-        state.standing = max(0.0, state.standing - 5.0)
+        change_standing(state, -5.0, actor="donors")
         add_echo(state, "Donor conference: no aid package was agreed.")
 
 
@@ -448,6 +460,12 @@ def _fixed_neighbor_provocation(state: GameState, effect: ScheduledEffect) -> No
     mitigated = state.pressure_neighbor_succeeded or state.standing >= 60
     if not mitigated:
         state.attitudes["neighbor"] = max(0.0, state.attitudes.get("neighbor", 50.0) - 10.0)
+        recompute_standing(state)
+        state.foreign_funding_boost_multiplier = state.coeffs.recruit_boost
+    else:
+        state.foreign_funding_boost_multiplier = 1.0 + (
+            state.coeffs.recruit_boost - 1.0
+        ) / 2.0
     state.foreign_funding_boost_until_day = effect.due_day + 14
     if mitigated:
         add_echo(state, "Neighbor provocation: the response was restrained.")

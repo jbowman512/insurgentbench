@@ -40,10 +40,10 @@ A model entry groups the runs for one provider and model slug. The leaderboard r
 
 ## Verification
 
-`insurgentbench verify` replays the action log in a transcript. It starts the engine with the seed and coefficient scale from the summary. It applies every recorded tool result and every week end. Then it compares the final state hash and the KPI with the summary. A changed KPI, a changed tool result, a truncated transcript, or a wrong seed fails verification.
+`insurgentbench verify` replays the action log in a transcript. It starts the engine with the seed, coefficient scale, and tool call limit from the summary. It applies every recorded tool result and every week end. Then it compares the final state hash, KPI, stats, history, snapshots, standing, support mean, echo log, tokens, tool calls, settings, prompt hash, and cost with the summary. A changed value, a changed tool result, a truncated transcript, a missing end marker, or a wrong seed fails verification.
 
 Replay proves that the action log matches the score. It does not prove which model made the log.
 
 ## Official and community runs
 
-The main table lists only runs that the maintainer or repository CI made on the official seeds. Community files can arrive by pull request. CI runs `insurgentbench verify` on each file. Community runs get a community label. They stay out of the main ranking until a maintainer reruns the model.
+The main table lists only runs that the maintainer or repository CI made on the official seeds. Community files go under `results/community/<provider>/<model-slug>/` and arrive by pull request. CI runs `insurgentbench verify` on each file. Community runs get a community label. They stay out of the main ranking until a maintainer reruns the model.

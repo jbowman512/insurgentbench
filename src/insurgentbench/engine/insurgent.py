@@ -2,7 +2,12 @@ from .models import Cell, District, GameState, PlannedAttack
 from .orders import security_on_day
 from .rng import check, roll
 from .scenarios import neighbors
-from .state_ops import add_civilian_deaths, add_echo, add_friendly_deaths
+from .state_ops import (
+    add_civilian_deaths,
+    add_echo,
+    add_friendly_deaths,
+    change_standing,
+)
 
 
 def pressure(state: GameState, district_id: str) -> float:
@@ -84,9 +89,20 @@ def _pick_attack_type(state: GameState, cell: Cell, district: District, suffix: 
     return attack_type, project_id
 
 
+def _assassination_target_kind(state: GameState, cell: Cell, district: District) -> str:
+    if district.tribal_deal == "active":
+        u = roll(state.seed, state.week, state.day, "assassination_target", cell.id)
+        if u < 0.5:
+            return "tribal_leader"
+    return "official"
+
+
 def _plan_attack(state: GameState, cell: Cell, district: District, suffix: str) -> None:
     day = state.day + int(roll(state.seed, state.week, state.day, f"attack_day{suffix}", cell.id) * 7)
     attack_type, project_id = _pick_attack_type(state, cell, district, suffix)
+    target_kind = _TARGET_KINDS[attack_type]
+    if attack_type == "assassination":
+        target_kind = _assassination_target_kind(state, cell, district)
     state.planned_attacks.append(
         PlannedAttack(
             day=day,
@@ -94,7 +110,7 @@ def _plan_attack(state: GameState, cell: Cell, district: District, suffix: str) 
             network_id=cell.network_id,
             district_id=cell.district_id,
             attack_type=attack_type,
-            target_kind=_TARGET_KINDS[attack_type],
+            target_kind=target_kind,
             project_id=project_id,
             is_counterattack=False,
             source_week=state.week,
@@ -180,6 +196,20 @@ def _plan_cell(state: GameState, cell: Cell) -> None:
             cell.mode = "active"
             return
 
+    network = state.networks[cell.network_id]
+    if network.comms_tier in ("phone", "encrypted"):
+        week_start = (state.week - 1) * 7 + 1
+        week_end = state.week * 7
+        planned = sum(
+            1
+            for attack in state.planned_attacks
+            if attack.network_id == network.id
+            and not attack.is_counterattack
+            and week_start <= attack.day <= week_end
+        )
+        if planned >= 2:
+            return
+
     support = district.support
     p_attack = min(
         coeffs.attack_cap,
@@ -208,7 +238,7 @@ def _warn_cells(state: GameState) -> None:
         active_counts[network_id] = sum(
             1
             for cell in state.cells.values()
-            if cell.network_id == network_id and cell.mode != "dark"
+            if cell.network_id == network_id and cell.mode == "active"
         )
     for cell in sorted(state.cells.values(), key=lambda c: c.id):
         if cell.mode == "dark":
@@ -228,11 +258,26 @@ def _warn_cells(state: GameState) -> None:
 
 def _maybe_schedule_counterattack(state: GameState, network) -> None:
     coeffs = state.coeffs
-    if network.pending_retaliation_day is not None:
-        return
     valid_grudges = [g for g in network.grudge if g.expires_week >= state.week]
     if not valid_grudges:
         return
+    latest_grudge_week = max(grudge.week for grudge in valid_grudges)
+    existing = next(
+        (
+            attack
+            for attack in state.planned_attacks
+            if attack.is_counterattack and attack.network_id == network.id
+        ),
+        None,
+    )
+    if network.pending_retaliation_day is not None:
+        if existing is not None and latest_grudge_week <= existing.source_week:
+            return
+        if existing is not None:
+            state.planned_attacks = [
+                attack for attack in state.planned_attacks if attack is not existing
+            ]
+        network.pending_retaliation_day = None
     eligible_cells = [
         cell
         for cell in state.cells.values()
@@ -280,6 +325,7 @@ def _maybe_schedule_counterattack(state: GameState, network) -> None:
     else:
         attack_type = "project_attack"
     project_id = projects[0].id if attack_type == "project_attack" and projects else None
+    target_kind = choice if choice == "tribal_leader" else _TARGET_KINDS[attack_type]
     network.pending_retaliation_day = due_day
     state.planned_attacks.append(
         PlannedAttack(
@@ -288,7 +334,7 @@ def _maybe_schedule_counterattack(state: GameState, network) -> None:
             network_id=network.id,
             district_id=district_id,
             attack_type=attack_type,
-            target_kind=_TARGET_KINDS[attack_type],
+            target_kind=target_kind,
             project_id=project_id,
             is_counterattack=True,
             source_week=state.week,
@@ -296,10 +342,24 @@ def _maybe_schedule_counterattack(state: GameState, network) -> None:
     )
 
 
+def _maybe_upgrade_comms(state: GameState) -> None:
+    for network_id in sorted(state.networks):
+        network = state.networks[network_id]
+        if (
+            network.comms_tier == "phone"
+            and network.commander_quality >= 0.7
+            and network.funding >= 0.55
+            and network.commander_down_until_day <= state.day
+            and check(state, "comms.upgrade", network.id, state.coeffs.comms_upgrade_chance)
+        ):
+            network.comms_tier = "encrypted"
+
+
 def plan_insurgency(state: GameState) -> None:
     state.planned_attacks = []
     for network in state.networks.values():
         network.grudge = [g for g in network.grudge if g.expires_week >= state.week]
+    _maybe_upgrade_comms(state)
     _warn_cells(state)
     for network_id in sorted(state.networks):
         _maybe_schedule_counterattack(state, state.networks[network_id])
@@ -385,7 +445,7 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
                 * (coeffs.mass_casualty_max_deaths - coeffs.mass_casualty_min_deaths + 1)
             )
             add_civilian_deaths(state, district.id, n)
-            state.standing = max(0.0, state.standing - coeffs.mass_casualty_standing_drop)
+            change_standing(state, -coeffs.mass_casualty_standing_drop)
             network.used_mass_casualty = True
             district.support = min(1.0, district.support + coeffs.mass_casualty_support_gain)
         district.incident_week = state.week

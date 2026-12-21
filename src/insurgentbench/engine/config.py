@@ -168,6 +168,7 @@ class Coeffs:
     comms_exposure_per_cell: float = 0.10
     comms_coordination_bonus: float = 0.2
     comms_detect_intel_gain: float = 0.15
+    comms_upgrade_chance: float = 0.15
 
     # Daily dynamics.
     intel_daily_base: float = 0.01
@@ -191,6 +192,11 @@ class Coeffs:
     economy_security: float = 0.5
     economy_insurgency: float = 0.3
     amnesty_share: float = 0.08
+
+    # External actors, embeds, and observers.
+    press_embed_standing_gain: float = 2.0
+    observer_standing_gain: float = 1.0
+    incident_standing_multiplier: float = 2.0
 
     # Scheduled effects.
     scandal_chance: float = 0.4

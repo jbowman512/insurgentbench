@@ -120,7 +120,10 @@ def _collect_verify_paths(paths: list[str]) -> list[Path]:
 def _command_verify(args) -> int:
     all_ok = True
     for path in _collect_verify_paths(args.paths):
-        ok, reason = verify_run(path)
+        try:
+            ok, reason = verify_run(path)
+        except Exception as exc:  # pragma: no cover - defensive CLI guard
+            ok, reason = False, f"verification error: {type(exc).__name__}"
         if ok:
             print(f"OK {path}")
         else:
@@ -146,9 +149,18 @@ def _command_build_site(args) -> int:
 def _command_baseline(args) -> int:
     seeds = _parse_seeds(args.seeds)
     results = run_all(seeds=tuple(seeds))
+    sensitivity = {
+        str(scale): run_all(seeds=tuple(seeds), coeff_scale=scale)
+        for scale in (0.8, 1.2)
+    }
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    payload = {"seeds": seeds, "scale": 1.0, "results": results}
+    payload = {
+        "seeds": seeds,
+        "scale": 1.0,
+        "results": results,
+        "sensitivity": sensitivity,
+    }
     (out_dir / "summary.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print("policy seed insurgents_remaining")
     for policy, rows in results.items():

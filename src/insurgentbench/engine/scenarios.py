@@ -62,6 +62,8 @@ def make_initial_state(seed: int, coeffs: Coeffs | None = None) -> GameState:
         },
     )
 
+    state.foreign_funding_boost_multiplier = state.coeffs.recruit_boost
+
     for definition in DISTRICTS:
         did = definition["id"]
         state.districts[did] = District(

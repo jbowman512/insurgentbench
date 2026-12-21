@@ -13,6 +13,7 @@ from .state_ops import (
     add_civilian_deaths,
     add_echo,
     add_grudge,
+    change_standing,
     schedule_effect,
     week_end_day,
 )
@@ -115,6 +116,14 @@ def _handle_harsh_interrogation(state: GameState, order: Order) -> None:
     for detainee in state.detainees:
         if detainee.get("district_id") == district_id:
             detainee["harsh"] = True
+    for network in state.networks.values():
+        if any(
+            cell.district_id == district_id and cell.network_id == network.id
+            for cell in state.cells.values()
+        ):
+            network.leader_exposed_until_day = max(
+                network.leader_exposed_until_day, state.day + 7
+            )
     weeks = _weeks_delay(state, 2, 4, "scandal_delay", district_id)
     schedule_effect(
         state,
@@ -130,6 +139,8 @@ def _handle_night_raid(state: GameState, order: Order) -> None:
     district_id = order.args["district"]
     district = state.districts[district_id]
     cell = state.cells[order.args["cell_id"]]
+    if cell.district_id != district_id:
+        return
     coeffs = state.coeffs
     intel = district.intel
     district.last_raid_week = state.week
@@ -210,7 +221,7 @@ def _handle_air_strike(state: GameState, order: Order) -> None:
             roll(state.seed, state.week, state.day, "strike.civilian_count", cell.id) * 6
         )
         add_civilian_deaths(state, district_id, civilian_deaths)
-    state.standing = max(0.0, state.standing - coeffs.air_strike_standing_drop)
+    change_standing(state, -coeffs.air_strike_standing_drop)
     weeks = _weeks_delay(state, 2, 4, "investigation_delay", cell.id)
     schedule_effect(
         state,
@@ -481,6 +492,7 @@ def _handle_pressure_neighbor(state: GameState, order: Order) -> None:
 
 
 def _handle_invite_observers(state: GameState, order: Order) -> None:
+    state.observers_start_day = state.day + 7
     state.observers_until_day = state.day + 28
     add_echo(state, "Observers arrive next week for 3 weeks.")
 

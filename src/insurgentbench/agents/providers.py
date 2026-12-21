@@ -218,7 +218,7 @@ class JsonProtocolProvider(_OpenAIBase):
         if call is not None:
             self._counter += 1
             return ProviderResponse(
-                text="",
+                text=text,
                 tool_calls=[
                     ToolCall(
                         id=f"json-{self._counter}",

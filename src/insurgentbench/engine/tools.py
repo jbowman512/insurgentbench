@@ -330,8 +330,10 @@ def _handle_cordon_and_search(state: GameState, args: dict) -> None:
 
 
 def _handle_night_raid(state: GameState, args: dict) -> None:
-    _require_district(state, args["district"])
-    _require_cell(state, args["cell_id"])
+    district = _require_district(state, args["district"])
+    cell = _require_cell(state, args["cell_id"])
+    if cell.district_id != district.id:
+        raise OrderError("Cell is not in that district.")
     companies = _require_idle(state, args["companies"])
     _reserve(companies, week_end_day(state))
 

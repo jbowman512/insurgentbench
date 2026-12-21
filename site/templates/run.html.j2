@@ -4,6 +4,14 @@
 <h1>{{ row.model }} - seed {{ row.seed }}</h1>
 <p>Provider: {{ row.provider }}. Status: {{ row.status }}.</p>
 
+{% if chart %}
+<h2>Weekly chart</h2>
+<svg class="chart" width="{{ chart.width }}" height="{{ chart.height }}" viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="Weekly chart">
+  <polyline fill="none" stroke="#1f5f99" stroke-width="2" points="{{ chart.insurgents_points }}"></polyline>
+  <polyline fill="none" stroke="#b23a48" stroke-width="2" points="{{ chart.deaths_points }}"></polyline>
+</svg>
+{% endif %}
+
 <h2>Weekly history</h2>
 <table>
   <thead>
@@ -56,6 +64,15 @@
   {% endfor %}
 </table>
 {% endfor %}
+
+{% if echo_log %}
+<h2>Echo log</h2>
+<ul>
+  {% for entry in echo_log %}
+  <li>Week {{ entry.week }}, day {{ entry.day }}: {{ entry.text }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
 
 <p><a href="{{ transcript_file }}">Full transcript</a></p>
 {% endblock %}

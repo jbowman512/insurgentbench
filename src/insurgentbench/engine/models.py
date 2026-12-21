@@ -192,6 +192,8 @@ class GameState:
     court_donors_weeks: list[int] = field(default_factory=list)
     review_failed: bool = False
     pressure_neighbor_succeeded: bool = False
+    observers_start_day: int = 0
     observers_until_day: int = 0
     foreign_funding_boost_until_day: int = 0
+    foreign_funding_boost_multiplier: float = 1.2
     surge_companies_arrived: int = 0

@@ -35,7 +35,7 @@ def _run_recruitment(state: GameState, day: int) -> None:
             base = district.grievance * (1 - district.support)
             recruits = base * coeffs.recruit_base + network.funding * network.sanctuary * coeffs.recruit_funding_sanctuary
             if state.foreign_funding_boost_until_day >= day:
-                recruits *= coeffs.recruit_boost
+                recruits *= state.foreign_funding_boost_multiplier
             if district.tribal_deal == "active":
                 recruits *= coeffs.recruit_tribal_factor
             gained = max(0, int(recruits))
