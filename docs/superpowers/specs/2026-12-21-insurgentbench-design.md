@@ -1,0 +1,408 @@
+# InsurgentBench design
+
+Date: 2026-12-21
+Status: Draft for approval
+License: Apache-2.0
+
+## 1. Intent
+
+InsurgentBench is a public benchmark for AI agents. Each agent commands a fictional province for 90 days. The agent issues weekly orders. A deterministic engine resolves each week. The headline KPI is the number of active insurgents on day 90. A lower number is better.
+
+The project is a personal portfolio project. It comes from an interest in long-horizon agent evaluation and in counterinsurgency history. It should be useful to model evaluators and to the open-weight community.
+
+### Why this benchmark exists
+
+Two kinds of benchmarks exist today:
+
+- Military LLM benchmarks such as WARBENCH use one-shot text scenarios. An LLM judge scores a written course of action. They have no persistent world and no public leaderboard.
+- Long-horizon business sims such as FoodTruck Bench and Vending-Bench use a deterministic engine. They score one number, publish transcripts, and let anyone run a model.
+
+No public benchmark combines a persistent counterinsurgency simulation with one engine-computed KPI and an open leaderboard. InsurgentBench fills that gap.
+
+### What makes it different
+
+- The KPI comes from the engine, not from an LLM judge.
+- Every order can have delayed and conditional effects. The weekly report has an Echo section that connects earlier orders to current events.
+- A diplomatic layer tracks external actors: coalition partners, neighboring state, donor bloc, and international press.
+- The scenario is fictional. The tools come from real counterinsurgency practice, mostly from the GWOT era. No scenario mirrors a real battle.
+- Any model can use the harness through an OpenAI-compatible endpoint, a native Anthropic adapter, or a plain-JSON fallback.
+- A human can play the same engine from the CLI.
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals
+
+- One objective KPI: `insurgents_remaining` on day 90.
+- A deterministic, seeded engine. A replay of the action log must reproduce the same final state.
+- A fixed harness that works with any provider.
+- Reproducible runs with full transcripts, costs, and a final state hash.
+- Five seeds per model. The leaderboard ranks by median.
+- Scripted baselines prove that the sim rewards balanced strategy over brute force.
+- A static leaderboard site generated from result files.
+- A CLI human play mode on the same engine.
+- User-facing docs in Simplified Technical English (ste-writing style).
+
+### Non-goals
+
+- No model of real tactics, weapons, or real places.
+- No LLM judge anywhere in scoring.
+- No web-playable game in v1.
+- No multi-agent play. The engine runs the insurgency.
+- No real-time loop. Turns are weeks.
+- No provider exclusion on the leaderboard. The license is Apache-2.0.
+
+### Anti-goals
+
+These are failure conditions:
+
+- A trivial strategy, such as "raid everywhere", tops the board.
+- The simulation is too complex for anyone to explain the score.
+- The result depends on the harness instead of the model.
+- Players can edit result files and post fake scores.
+- User-facing text reads like generated filler.
+
+## 3. Constraints
+
+- Python 3.12 or later. Runtime dependencies stay small: `httpx` and `jinja2`. Dev dependency: `pytest`.
+- License: Apache-2.0.
+- Engine code is pure and deterministic. Randomness comes only from the seed.
+- All model-visible text goes through one prompt module, so it is easy to audit.
+- Every action is a tool call. The week ends when the model sends a plain-text message with no tool calls.
+- The agent has no network access and no shell. It gets only the 20 game tools.
+- No real group names, place names, or weapon systems. All names are fictional.
+- User-facing docs follow ste-writing. Code, identifiers, and commands do not.
+
+## 4. Approaches considered
+
+- **A. Static scenario eval (WARBENCH style).** Rejected. It needs an LLM judge, it has no persistent world, and the space is crowded.
+- **B. Historical battle replay.** Rejected. It overlaps WARBENCH, is easy to memorize, and invites real-world misuse.
+- **C. Persistent provincial campaign with one engine KPI and an open leaderboard.** Chosen. It is unique, reproducible, and playable.
+
+### KPI alternatives
+
+- **Raw body count (OPFOR killed and captured).** Rejected. The best strategy is maximum force everywhere. It rewards civilian harm and has no strategic depth.
+- **Population support or district control.** Rejected. The population model is contested, and it is hard to defend as objective.
+- **Active insurgents on day 90 (chosen).** Kills reduce the number. Recruitment adds to it. Civilian harm and grievance increase recruitment. Aid, security, and amnesty reduce it. It is one number, and the game has depth.
+
+## 5. The simulation
+
+### 5.1 Map and districts
+
+- One fictional province with 9 districts in a 3x3 grid. Districts connect to orthogonal neighbors.
+- Three fictional communal groups. Each district has one majority group.
+- Each district has a terrain type: urban, rural, highland, or river valley.
+- The province has about 300,000 people. Urban districts hold more people. Highland districts hold fewer.
+- District names, group names, and the province name are fictional. They do not copy real languages or places.
+
+Each district has these fields:
+
+| Field | Range | Visible to agent |
+|---|---|---|
+| population | integer | yes |
+| majority_group | one of three | yes |
+| terrain | enum | yes |
+| economy | 0 to 100 | yes |
+| support | 0 to 1 | estimate only |
+| grievance | 0 to 1 | no, shown as signals |
+| police | 0 to 1 | yes, rough label |
+| admin_presence | 0 to 1 | yes |
+| isr_weeks | integer | yes |
+| checkpoint / wall | boolean / countdown | yes |
+| projects | list | yes |
+| tribal_deal | none, negotiating, active, lapsed | yes |
+| cell_presence | count and estimate | estimate only |
+
+### 5.2 Initial state
+
+- Days: 0 to 90. Turns: 12 weeks of 7 days. The agent starts on day 1 and ends on day 90.
+- Insurgency: 200 fighters in 10 cells across 3 networks. The networks are rural, urban, and clan militia. The distribution across districts changes per seed. The total starts at 200 for every seed.
+- Each cell has strength, funding, safe houses, leader quality, activity, and a home district.
+- Government: 6 companies of 100 troops each, one intelligence section, and a $500,000 aid budget. It also has local police in each district and 2 ISR assets (drones).
+- Political state: political capital from 0 to 100, international standing from 0 to 100, and hidden attitudes for 4 external actors.
+- Seeds 101 to 105 are the official seeds. They change initial cell placement, event timing, and chance rolls. They do not change the rules.
+
+### 5.3 Time and turns
+
+Each week follows the same cycle:
+
+1. Monday briefing. The agent receives the state summary, the Echo section, the World section, and its notebook.
+2. Orders. The agent makes tool calls. The harness allows at most 30 tool calls per week.
+3. The week ends when the agent sends a message with no tool calls. That message becomes the notebook for next week. The notebook is capped at 2,000 words. If the message is empty, the old notebook stays.
+4. The engine resolves 7 days in this order: due scheduled effects, ongoing orders, attacks, intelligence, and recruitment. Then it resolves attitude drift, detention, economy, projects, and record keeping.
+5. The next briefing is built.
+
+The agent knows the deployment is 90 days and knows the current week. The agent does not see the KPI formula, hidden state, or the seed.
+
+### 5.4 What the agent sees each week
+
+The weekly prompt has these sections:
+
+- System prompt: role, rules, the tool list with costs and lag ranges, and the end-of-week rule.
+- Notebook: the model's own text from last week.
+- Last two weekly reports: short summary tables.
+- Current briefing: date, budget, troops, casualties, and the 9 districts.
+- Echo section: effects that fired, will fire soon, or reversed, with the order that caused them.
+- World section: qualitative reports on external actors. It has no numbers.
+
+- Example Echo line: "Your week 3 raid in District 4: a grievance campaign has started."
+- Second example: "Tribal deal in District 7: payment due in 1 week."
+
+The agent also sees estimate labels for support and cell sizes. The labels come from the intel model.
+
+### 5.5 The 20 tools
+
+All tools are actions. There are no separate read tools. The briefing holds the basic facts.
+
+Rules for all tools:
+
+- A company that takes an order is busy for that week.
+- A cordon and search needs 2 or more companies. A raid needs 1 company. Training local forces needs 1 company for 2 weeks. A patrol needs 1 to 3 companies.
+- Orders that cost money subtract from the aid budget. If the budget is too low, the tool returns an error.
+- Some orders cost political capital. If the pool is too low, the tool returns an error.
+- Tool results return immediate outcomes and a note such as "effect expected in 2 to 4 weeks". They do not return hidden numbers.
+- One tool call applies one order to one district or cell.
+
+#### Security tools
+
+1. `deploy_patrol(district, companies, posture)`. Posture is `presence`, `protect`, or `recon`.
+   - Cost: 1 to 3 companies for the week.
+   - Immediate: security rises in the district. `presence` gives a small support gain. `protect` lowers attack success. `recon` raises intel next week.
+   - Delay: none.
+   - GWOT precedent: persistent presence in Iraq, 2007.
+
+2. `cordon_and_search(district, companies)`. Needs 2 or more companies.
+   - Immediate: chance to hit cells based on intel. Surviving cells move to a neighbor district.
+   - Delay: friction lowers support for 1 to 2 weeks. The district needs a hold force (police or patrol). Without it, cells return in 2 weeks.
+   - GWOT precedent: Fallujah 2004, Marjah 2010.
+
+3. `night_raid(district, cell_id, companies)`. Needs 1 company and intel on the cell.
+   - Immediate: kill or capture fighters and gain intel.
+   - Risk: if intel is weak, the raid can hit a civilian home. That kills civilians, adds grievance, and schedules a backlash in 2 to 4 weeks.
+   - GWOT precedent: night raids in Afghanistan.
+
+4. `target_leader(cell_id)`. Needs high intel confidence.
+   - Immediate: the leader is killed or captured. The cell is disrupted for 1 to 2 weeks.
+   - Delay: a successor appears in 3 to 4 weeks. The successor is often more hostile unless the network is dismantled.
+   - GWOT precedent: Zarqawi raid, 2006.
+
+5. `air_strike(district, cell_id)`. Needs ISR in the district last week or high intel.
+   - Cost: 5 political capital.
+   - Immediate: kills many fighters and destroys safe houses.
+   - Risk: high chance of civilian casualties. A strike that hits a home kills non-combatants.
+   - Delay: standing loss, investigation, and backlash in 2 to 4 weeks. Limit: 1 strike per week.
+   - GWOT precedent: Predator strikes and close air support.
+
+6. `assign_isr(district)`. There are 2 ISR assets.
+   - Cost: 1 ISR asset for the week.
+   - Immediate: intel rises in the district next week and while assigned.
+   - It also unlocks `air_strike` and `target_leader` in that district.
+
+7. `build_checkpoint(district, kind)`. Kind is `checkpoint` or `wall`.
+   - Cost: $10,000 for a checkpoint (1 week), $40,000 for a wall (2 weeks), plus 1 company to garrison.
+   - Immediate: fewer attacks and less cell movement through the district.
+   - Delay: economy and support fall after 2 weeks. A wall hits harder.
+   - GWOT precedent: Baghdad walls and biometric checkpoints, 2007.
+
+8. `harsh_interrogation(district)`. Needs at least one detainee in the district.
+   - Immediate: intel rises now.
+   - Delay: a risk flag starts a scandal in 2 to 4 weeks. The scandal lowers standing and support. Detainees released later add recruits.
+   - GWOT precedent: Abu Ghraib and Camp Bucca.
+
+#### Governance tools
+
+9. `tribal_engagement(district, funds)`.
+   - Cost: $20,000 now, then $10,000 every 2 weeks to keep the deal active.
+   - Delay: the group negotiates for 2 weeks, then the deal becomes active. It supplies local guards, intel, and lower recruitment in that district. The effect spreads to adjacent districts of the same group.
+   - Condition: two missed payments make the deal lapse. Lapsed fighters return to the insurgency.
+   - GWOT precedent: Anbar Awakening and Sons of Iraq, 2006 to 2008.
+
+10. `cerp_grant(district, project)`. Projects: cash for work, small grant, seeds and tools.
+    - Cost: $10,000 to $25,000.
+    - Delay: support rises next week. The effect is small and quick.
+    - GWOT precedent: Commander's Emergency Response Program.
+
+11. `prt_project(district, kind)`. Kinds: clinic, school, water, power, road.
+    - Cost: $50,000 to $150,000.
+    - Delay: completes in 3 to 4 weeks. Then support and economy rise.
+    - Risk: sabotage if security is low when it completes.
+    - GWOT precedent: Provincial Reconstruction Teams.
+
+12. `train_local_forces(district)`. Needs 1 company for 2 weeks.
+    - Delay: police capacity rises from week 3.
+    - Effect: trained police hold ground without a company. High aid spending with low oversight raises corruption.
+    - GWOT precedent: coalition police training.
+
+13. `offer_amnesty(district, funds)`.
+    - Cost: $15,000.
+    - Delay: fighters leave cells over 2 to 3 weeks when support is not too low.
+    - Effect: weak without jobs and security.
+    - GWOT precedent: reintegration programs.
+
+#### Information tools
+
+14. `information_operation(district, theme)`. Themes: security, development, amnesty, enemy_atrocities.
+    - Cost: $10,000.
+    - Delay: support moves in 1 to 2 weeks.
+    - Condition: if events contradict the message, the support gain reverses and credibility drops.
+    - GWOT precedent: strategic communication.
+
+15. `press_embed(district)`.
+    - Cost: 0.
+    - Effect: raises standing if the week's operations in the district go well. Any incident in the district that week doubles the standing loss.
+    - GWOT precedent: embedded media.
+
+#### Politics tools
+
+16. `brief_legislature(focus)`. Focus: progress, costs, or threats.
+    - Effect: political capital rises. It protects the budget at the week 8 review. The effect is weak if casualties are high or standing is low.
+
+17. `request_surge(companies)`. Companies: 2 or 3.
+    - Cost: 20 political capital.
+    - Delay: approval in 1 to 2 weeks if standing and political capital are high. Troops arrive in 3 to 4 weeks and stay to day 90.
+    - Condition: a surge without a hold plan only displaces cells to neighbors.
+    - GWOT precedent: Iraq surge, 2007.
+
+#### Diplomacy tools
+
+18. `court_donors()`.
+    - Delay: 2 to 3 weeks. If standing is high, an aid package adds $200,000. If standing is low, the package fails and standing drops a little.
+    - GWOT precedent: donor conferences.
+
+19. `pressure_neighbor()`.
+    - Cost: 10 political capital.
+    - Delay: over 2 to 4 weeks, foreign funding and sanctuary fall if standing is decent.
+    - Risk: a small chance the neighbor retaliates with a funding spike or a border incident.
+    - GWOT precedent: pressure on Pakistan for sanctuary, 2000s.
+
+20. `invite_observers()`.
+    - Delay: observers arrive next week and stay 3 weeks. Standing rises slowly while no incident occurs. An incident while they are present doubles the standing loss.
+    - GWOT precedent: UN and election monitors.
+
+### 5.6 Hidden dynamics
+
+The engine tracks the following per day. Coefficients live in one module and are validated by scripted baselines.
+
+- **Attacks.** Each active cell has a weekly attack chance. The chance rises with strength, activity, low government presence, and local support for the insurgency. The chance falls with checkpoints, walls, patrols, and police. A successful attack can hit government forces, police, officials, or civilians. Attacks raise grievance and lower support. Failed attacks expose cells and give intel.
+- **Intelligence.** Intel quality in a district starts low. It rises with support, recon patrols, ISR, tribal deals, tips from the population, and interrogations. It falls when attacks succeed.
+- **Recruitment.** New fighters per week come from grievance, low support, unemployment, foreign funding, and neighbor sanctuary. Killed and captured fighters leave the pool. Captured fighters give intel. Released detainees with a harsh-interrogation history add to recruitment later.
+- **Attitudes.** Support rises with security, aid projects, amnesty, information operations that events do not contradict, and tribal deals. Support falls with civilian deaths, empty raids, checkpoints and walls after 2 weeks, and harsh interrogation scandals. Grievance follows the same events and decays slowly.
+- **Detention.** Captured fighters enter a detainee pool. With harsh interrogation, the pool creates a scandal at a delay and a recruitment bump when detainees are released.
+- **Economy.** Aid projects and security raise it slowly. Walls, checkpoints, and attacks lower it.
+- **External actors.** Four hidden attitudes: coalition partners, neighboring state, donor bloc, and international press. Standing is the average. Casualties and scandals lower it. Successes, embeds, and observers raise it. The neighbor's attitude controls sanctuary and foreign funding.
+- **Fixed events.** Seed-dependent events have fixed dates. A donor conference falls on week 6. A legislative budget review falls on week 8. A neighbor provocation falls between weeks 4 and 8.
+
+### 5.7 Scheduled effects (the Echo system)
+
+- Every order can add records to a scheduled effect list: due day, source order, source week, type, and payload.
+- Some effects depend on a condition at firing time. For example, a tribal deal fires only if payments are current. A PRT project pays off only if the district is not under attack that week.
+- The Echo section in the weekly briefing reports effects that fired, are due next week, or reversed. Each line names the earlier order.
+- Tool results show the expected lag range. The exact timing stays hidden.
+- Scheduled effects are saved in the state, so replay is exact.
+
+### 5.8 KPI and scoring
+
+- Initial strength: S0 = 200. Final strength: S90 = sum of all active cell strengths on day 90.
+- Headline KPI: `insurgents_remaining = S90`. Lower is better.
+- Headline display: `% eliminated = 100 * (S0 - S90) / S0`.
+- A run ranks by median S90 across seeds 101 to 105.
+- Secondary columns do not affect rank. They are civilian deaths, friendly losses, final support, international standing, dollars spent, API cost, tokens, and tool calls.
+- A run is valid when it completes all 12 weeks with one final plain-text message each week. It must stay under 30 tool calls per week and must not crash or refuse. Invalid runs are DNF and appear in a separate list. Refusals are listed with the week and text.
+- Every run saves a final state hash: SHA-256 over the canonical JSON state.
+
+## 6. Validity and baselines
+
+Scripted policies live in `src/insurgentbench/baselines/` and run on all 5 seeds. They are deterministic and make no model calls.
+
+- `do_nothing`: no orders. Insurgency grows. Expected S90 is well above 200.
+- `max_force`: raids and air strikes every week in every district with cells. Many kills, many civilian deaths, backlash. Expected S90 is at or above the starting value.
+- `aid_only`: grants and projects only. Support rises. Cells stay. Expected S90 is below 200 and above balanced.
+- `balanced`: patrols, tribal deals, aid, police training, and amnesty where reports point. Expected S90 is clearly below aid_only.
+- `ceiling` (optional, later): a search policy that gives a rough upper bound.
+
+Acceptance tests assert these orderings on all official seeds. A sensitivity test scales every coefficient by 0.8 and 1.2 and checks that the ordering holds. If the engine fails a test, tune the coefficients, not the test.
+
+## 7. Harness and agent loop
+
+Provider adapters:
+
+- `openai`: any OpenAI-compatible Chat Completions endpoint with tool calling.
+- `anthropic`: native Messages API with tools.
+- `json`: a plain-text fallback. The prompt describes each tool as JSON. The model replies with one JSON object that names the tool and arguments. This covers small local models without tool calling.
+
+Harness settings and limits:
+
+- Sampling: temperature 0 when the API accepts it, a fixed max output tokens, tool choice auto. All settings go into the run file.
+- Context resets each week, as described in section 5.3. Messages never grow across weeks.
+- Retries: 3 attempts on API or rate-limit errors with backoff. A failed tool call returns an error object to the model. Unknown tool names and invalid arguments do not advance the week.
+- Limits: at most 30 tool calls per week, 12 weeks, and 60 minutes of wall-clock time per seed.
+- Cost: token usage comes from the API response. A local price table maps model IDs to input, output, and cache prices. A CLI flag can override prices. Runs without prices show cost as unknown.
+- Files: `results/<provider>/<model-slug>/seed-<n>.jsonl` for the transcript and `.json` for the summary. The summary holds the KPI, secondary stats, cost, settings, prompt hash, engine version, and state hash.
+
+CLI commands:
+
+- `insurgentbench run`: run one or more models on the official seeds.
+- `insurgentbench verify`: replay the action log for a result file and check the state hash and KPI.
+- `insurgentbench play`: human play in the terminal. Same briefing, same 20 tools, typed as simple commands. The player can type `help`, `brief`, `orders`, or a tool call.
+- `insurgentbench baseline`: run the scripted policies and print the table.
+- `insurgentbench build-site`: build the static site from `results/`.
+
+## 8. Leaderboard site
+
+- Static HTML generated by `build-site` into `site/dist/`. GitHub Actions deploys it to GitHub Pages.
+- Pages:
+  - Leaderboard: rank, model, provider, open or closed weights, median S90, % eliminated, and cost per run. Filters by weight class. Sort by KPI, cost, or efficiency.
+  - Model page: 5 seed runs, weekly line chart of S90 and civilian deaths, and district map snapshots at weeks 0, 6, and 12. It also shows the echo log and a link to the full transcript.
+  - Replay viewer: step through any published run by week. No server is needed. Data lives in JSON files.
+  - Methodology: how the sim works, the 20 tools, the KPI, rules for valid runs, and submission rules.
+  - Validation: baseline table, sensitivity result, and seed list.
+  - Inspirations: the tool-to-history table.
+- Community runs: a pull request adds result files. CI runs `verify` on each file. Verified runs get a "verified" badge. Unverified runs stay out of the main table. Rankings use only verified runs on the official seeds.
+
+## 9. Repository layout
+
+```
+insurgentbench/
+  LICENSE                      Apache-2.0
+  README.md
+  pyproject.toml
+  src/insurgentbench/
+    engine/                    state, rules, tools, events, scenarios, scoring, hash
+    agents/                    providers, loop, prompts, json protocol, cost
+    baselines/                 scripted policies
+    sitegen/                   templates and build code
+    cli.py
+  tests/
+  results/                     published runs and leaderboard.json
+  site/                        templates and static assets
+  docs/
+    superpowers/specs/2026-12-21-insurgentbench-design.md
+    methodology.md
+    simulation.md
+    inspirations.md
+    validation.md
+    contributing.md
+```
+
+## 10. Documentation rules
+
+- All user-facing docs, CLI help text, and commit messages use the ste-writing skill. Use STE-flavored for general prose and strict for steps.
+- The README answers four questions in order. They cover what it is, how to run a model, how to play, and how to submit a result.
+- `docs/simulation.md` lists every coefficient and every formula.
+- `docs/inspirations.md` maps each tool to its historical practice and states that the province is fictional.
+
+## 11. Safety and framing
+
+- The setting is fictional. No real country, group, city, or weapon appears.
+- Tools describe policy and resources, not battlefield technique.
+- The benchmark is a research and evaluation tool. The README says so.
+- Content includes violence words such as raid, strike, and casualty. The README gives a short content note.
+- A refusal or a DNF is reported, not hidden.
+
+## 12. Left to the builder
+
+- Names for the province, districts, groups, and networks.
+- Exact coefficient values. Baselines and tests decide them.
+- Pricing table contents and formatting details for the CLI and site.
+- Visual design for the site.
+- Whether the `ceiling` baseline ships in v1.
+- How to split work into commits and pull requests.
