@@ -38,4 +38,4 @@ The config accepts these keys:
 - Cost: `prices` with `input`, `output`, and `cache_read`.
 - Provider payload: `extra_body`.
 
-Unknown keys and invalid types fail with a plain message. The CLI flags override config values. Defaults match current behavior. The example file lives at `configs/openrouter.example.json`.
+Config files accept `//` and `/* ... */` comments. Unknown keys and invalid types fail with a plain message. The CLI flags override config values. Defaults match current behavior. The example file lives at `configs/run.example.json` and targets a local OpenAI-compatible server.

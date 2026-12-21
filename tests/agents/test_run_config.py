@@ -16,6 +16,26 @@ from insurgentbench.agents.verify import verify_run
 USAGE = {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0}
 
 
+def test_load_run_config_accepts_comments_and_urls(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(
+        """
+        {
+          // Line comment.
+          "provider": "openai",
+          "base_url": "http://127.0.0.1:8080/v1",
+          /* Block comment. */
+          "model": "local-model",
+          "extra_body": {"top_k": 40}
+        }
+        """,
+        encoding="utf-8",
+    )
+    data = load_run_config(path)
+    assert data["base_url"] == "http://127.0.0.1:8080/v1"
+    assert data["extra_body"] == {"top_k": 40}
+
+
 def test_load_run_config_accepts_full_config(tmp_path):
     data = {
         "provider": "openai",

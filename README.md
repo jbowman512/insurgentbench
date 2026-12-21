@@ -35,16 +35,16 @@ Set `--price-input`, `--price-output`, and `--price-cache-read` to give prices i
 Run with a JSON config file:
 
 ```bash
-cp configs/openrouter.example.json configs/openrouter.json
+cp configs/run.example.json configs/run.json
 ```
 
-Set the model ID and prices in `configs/openrouter.json`. Set `OPENROUTER_API_KEY` in the environment. Then run:
+The stock example targets a local `llama.cpp` server at `http://127.0.0.1:8080/v1`. Edit the model name and settings in `configs/run.json`. Set `LLAMA_CPP_API_KEY=local` in the environment. Then run:
 
 ```bash
-insurgentbench run --config configs/openrouter.json
+insurgentbench run --config configs/run.json
 ```
 
-The config holds model settings, harness limits, prices, and provider request options. Use `extra_body` for model-specific request fields such as `reasoning`. Command line flags override config values. The run summary and transcript record the effective settings.
+Config files accept `//` and `/* ... */` comments. Use `extra_body` for local sampling fields such as `top_k`, `min_p`, and `repeat_penalty`. You can also pass reasoning fields supported by your engine. For a remote OpenAI-compatible API, change `base_url`, `api_key_env`, and `model`. Command line flags override config values. The run summary and transcript record the effective settings.
 
 Run the scripted baselines:
 

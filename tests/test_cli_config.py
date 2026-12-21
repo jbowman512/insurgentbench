@@ -192,10 +192,11 @@ def test_build_provider_passes_timeout_and_extra_body():
 
 
 def test_example_config_is_valid_json():
-    path = Path("configs/openrouter.example.json")
+    path = Path("configs/run.example.json")
     assert path.exists()
     data = load_run_config(path)
     assert data["provider"] == "openai"
-    assert data["base_url"] == "https://openrouter.ai/api/v1"
-    assert data["api_key_env"] == "OPENROUTER_API_KEY"
-    assert "extra_body" in data
+    assert data["base_url"] == "http://127.0.0.1:8080/v1"
+    assert data["api_key_env"] == "LLAMA_CPP_API_KEY"
+    assert data["extra_body"]["top_k"] == 40
+    assert data["extra_body"]["min_p"] == 0.05

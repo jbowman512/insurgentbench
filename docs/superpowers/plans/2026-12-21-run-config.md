@@ -51,7 +51,7 @@
 **Files:**
 - Modify: `src/insurgentbench/cli.py`
 - Modify: `src/insurgentbench/agents/run_config.py`
-- Create: `configs/openrouter.example.json`
+- Create: `configs/run.example.json`
 - Modify: `README.md`, `AGENTS.md`
 - Test: `tests/test_cli_config.py`
 

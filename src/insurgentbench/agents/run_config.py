@@ -30,6 +30,47 @@ def _number(value) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def _strip_json_comments(text: str) -> str:
+    result = []
+    index = 0
+    in_string = False
+    escaped = False
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if in_string:
+            result.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            result.append(char)
+            index += 1
+            continue
+        if char == "/" and index + 1 < length and text[index + 1] == "/":
+            index += 2
+            while index < length and text[index] not in "\r\n":
+                index += 1
+            continue
+        if char == "/" and index + 1 < length and text[index + 1] == "*":
+            index += 2
+            while index + 1 < length and not (
+                text[index] == "*" and text[index + 1] == "/"
+            ):
+                index += 1
+            index += 2
+            continue
+        result.append(char)
+        index += 1
+    return "".join(result)
+
+
 def load_run_config(path: Path) -> dict:
     path = Path(path)
     try:
@@ -37,7 +78,7 @@ def load_run_config(path: Path) -> dict:
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"Config file not found: {path}.") from exc
     try:
-        data = json.loads(text)
+        data = json.loads(_strip_json_comments(text))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid config JSON.") from exc
     if not isinstance(data, dict):

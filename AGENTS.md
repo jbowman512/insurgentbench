@@ -18,7 +18,7 @@ Use these commands from the repository root:
 
 ```bash
 insurgentbench run --provider openai --model MODEL_ID --out results
-insurgentbench run --config configs/openrouter.json
+insurgentbench run --config configs/run.json
 insurgentbench play --seed 101
 insurgentbench verify results/openai/MODEL_SLUG/seed-101.json
 insurgentbench baseline --out results/baselines
