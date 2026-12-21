@@ -6,7 +6,7 @@ License: Apache-2.0
 
 ## 1. Intent
 
-InsurgentBench is a public benchmark for AI agents. Each agent commands a fictional province for 90 days. The agent issues weekly orders. A deterministic engine resolves each week. The headline KPI is the number of active insurgents on day 90. A lower number is better.
+InsurgentBench is a public benchmark for AI agents. Each agent commands a fictional province for 12 weeks (84 days). The agent issues weekly orders. A deterministic engine resolves each week. The headline KPI is the number of active insurgents at the end of week 12. A lower number is better.
 
 The project is a personal portfolio project. It comes from an interest in long-horizon agent evaluation and in counterinsurgency history. It should be useful to model evaluators and to the open-weight community.
 
@@ -32,7 +32,7 @@ No public benchmark combines a persistent counterinsurgency simulation with one 
 
 ### Goals
 
-- One objective KPI: `insurgents_remaining` on day 90.
+- One objective KPI: `insurgents_remaining` at the end of week 12.
 - A deterministic, seeded engine. A replay of the action log must reproduce the same final state.
 - A fixed harness that works with any provider.
 - Reproducible runs with full transcripts, costs, and a final state hash.
@@ -82,7 +82,7 @@ These are failure conditions:
 
 - **Raw body count (OPFOR killed and captured).** Rejected. The best strategy is maximum force everywhere. It rewards civilian harm and has no strategic depth.
 - **Population support or district control.** Rejected. The population model is contested, and it is hard to defend as objective.
-- **Active insurgents on day 90 (chosen).** Kills reduce the number. Recruitment adds to it. Civilian harm and grievance increase recruitment. Aid, security, and amnesty reduce it. It is one number, and the game has depth.
+- **Active insurgents at the end of week 12 (chosen).** Kills reduce the number. Recruitment adds to it. Civilian harm and grievance increase recruitment. Aid, security, and amnesty reduce it. It is one number, and the game has depth.
 
 ## 5. The simulation
 
@@ -114,9 +114,9 @@ Each district has these fields:
 
 ### 5.2 Initial state
 
-- Days: 0 to 90. Turns: 12 weeks of 7 days. The agent starts on day 1 and ends on day 90.
+- Days: 0 to 84. Turns: 12 weeks of 7 days. The agent starts on day 1 and ends on day 84.
 - Insurgency: 200 fighters in 10 cells across 3 networks. The networks are rural, urban, and clan militia. The distribution across districts changes per seed. The total starts at 200 for every seed.
-- Each cell has strength, funding, safe houses, leader quality, activity, and a home district.
+- Each cell has strength, funding, safe houses, leader quality, activity, and a home district. Cells have stable IDs from C01 to C10 at the start. A new cell takes the next free ID. An ID stays with a cell when it moves or changes size. A retired ID never returns.
 - Government: 6 companies of 100 troops each, one intelligence section, and a $500,000 aid budget. It also has local police in each district and 2 ISR assets (drones).
 - Political state: political capital from 0 to 100, international standing from 0 to 100, and hidden attitudes for 4 external actors.
 - Seeds 101 to 105 are the official seeds. They change initial cell placement, event timing, and chance rolls. They do not change the rules.
@@ -126,12 +126,14 @@ Each district has these fields:
 Each week follows the same cycle:
 
 1. Monday briefing. The agent receives the state summary, the Echo section, the World section, and its notebook.
-2. Orders. The agent makes tool calls. The harness allows at most 30 tool calls per week.
+2. Orders. The agent makes tool calls. Each call validates the order and reserves its costs (companies, money, political capital, ISR assets, strike slots). Accepted orders go into the week's order queue. A rejected call returns an error and reserves nothing.
 3. The week ends when the agent sends a message with no tool calls. That message becomes the notebook for next week. The notebook is capped at 2,000 words. If the message is empty, the old notebook stays.
-4. The engine resolves 7 days in this order: due scheduled effects, ongoing orders, attacks, intelligence, and recruitment. Then it resolves attitude drift, detention, economy, projects, and record keeping.
+4. The engine resolves 7 days in this order: due scheduled effects, queued orders, attacks, intelligence, and recruitment. Then it resolves attitude drift, detention, economy, projects, and record keeping.
 5. The next briefing is built.
 
-The agent knows the deployment is 90 days and knows the current week. The agent does not see the KPI formula, hidden state, or the seed.
+A week accepts at most 30 tool calls. Invalid calls count toward the limit. If the model calls a tool after the limit, the harness returns a limit error and ends the week. The notebook stays unchanged.
+
+The agent knows the deployment is 12 weeks and knows the current week. The agent does not see the KPI formula, hidden state, or the seed.
 
 ### 5.4 What the agent sees each week
 
@@ -147,7 +149,7 @@ The weekly prompt has these sections:
 - Example Echo line: "Your week 3 raid in District 4: a grievance campaign has started."
 - Second example: "Tribal deal in District 7: payment due in 1 week."
 
-The agent also sees estimate labels for support and cell sizes. The labels come from the intel model.
+The agent also sees estimate labels for support and cell sizes. The labels come from the intel model. The briefing lists each known cell with its ID, network, estimated district, strength label, and confidence label. When intel is low, the district can show as unknown and the strength shows a wide range.
 
 ### 5.5 The 20 tools
 
@@ -159,8 +161,9 @@ Rules for all tools:
 - A cordon and search needs 2 or more companies. A raid needs 1 company. Training local forces needs 1 company for 2 weeks. A patrol needs 1 to 3 companies.
 - Orders that cost money subtract from the aid budget. If the budget is too low, the tool returns an error.
 - Some orders cost political capital. If the pool is too low, the tool returns an error.
-- Tool results return immediate outcomes and a note such as "effect expected in 2 to 4 weeks". They do not return hidden numbers.
+- A tool result confirms that the order is queued. It states the cost and a note such as "effect expected in 2 to 4 weeks". It does not return outcomes or hidden numbers. All outcomes arrive in the next briefing.
 - One tool call applies one order to one district or cell.
+- Tool signatures use fixed costs. The agent does not pass an amount.
 
 #### Security tools
 
@@ -210,7 +213,7 @@ Rules for all tools:
 
 #### Governance tools
 
-9. `tribal_engagement(district, funds)`.
+9. `tribal_engagement(district)`.
    - Cost: $20,000 now, then $10,000 every 2 weeks to keep the deal active.
    - Delay: the group negotiates for 2 weeks, then the deal becomes active. It supplies local guards, intel, and lower recruitment in that district. The effect spreads to adjacent districts of the same group.
    - Condition: two missed payments make the deal lapse. Lapsed fighters return to the insurgency.
@@ -232,7 +235,7 @@ Rules for all tools:
     - Effect: trained police hold ground without a company. High aid spending with low oversight raises corruption.
     - GWOT precedent: coalition police training.
 
-13. `offer_amnesty(district, funds)`.
+13. `offer_amnesty(district)`.
     - Cost: $15,000.
     - Delay: fighters leave cells over 2 to 3 weeks when support is not too low.
     - Effect: weak without jobs and security.
@@ -254,18 +257,18 @@ Rules for all tools:
 #### Politics tools
 
 16. `brief_legislature(focus)`. Focus: progress, costs, or threats.
-    - Effect: political capital rises. It protects the budget at the week 8 review. The effect is weak if casualties are high or standing is low.
+    - Effect: political capital rises by 8. It counts toward the week 8 budget review. The gain halves if standing is below 30 or friendly deaths exceed 20.
 
 17. `request_surge(companies)`. Companies: 2 or 3.
     - Cost: 20 political capital.
-    - Delay: approval in 1 to 2 weeks if standing and political capital are high. Troops arrive in 3 to 4 weeks and stay to day 90.
+    - Delay: approval in 1 to 2 weeks if standing and political capital are high. Troops arrive in 3 to 4 weeks and stay to day 84.
     - Condition: a surge without a hold plan only displaces cells to neighbors.
     - GWOT precedent: Iraq surge, 2007.
 
 #### Diplomacy tools
 
 18. `court_donors()`.
-    - Delay: 2 to 3 weeks. If standing is high, an aid package adds $200,000. If standing is low, the package fails and standing drops a little.
+    - Delay: 2 to 3 weeks. If standing is 50 or higher, an aid package adds $200,000. If standing is lower, the package fails and standing drops by 3. This package is separate from the week 6 donor conference.
     - GWOT precedent: donor conferences.
 
 19. `pressure_neighbor()`.
@@ -289,9 +292,15 @@ The engine tracks the following per day. Coefficients live in one module and are
 - **Detention.** Captured fighters enter a detainee pool. With harsh interrogation, the pool creates a scandal at a delay and a recruitment bump when detainees are released.
 - **Economy.** Aid projects and security raise it slowly. Walls, checkpoints, and attacks lower it.
 - **External actors.** Four hidden attitudes: coalition partners, neighboring state, donor bloc, and international press. Standing is the average. Casualties and scandals lower it. Successes, embeds, and observers raise it. The neighbor's attitude controls sanctuary and foreign funding.
-- **Fixed events.** Seed-dependent events have fixed dates. A donor conference falls on week 6. A legislative budget review falls on week 8. A neighbor provocation falls between weeks 4 and 8.
+### 5.7 Fixed events
 
-### 5.7 Scheduled effects (the Echo system)
+Fixed events have set dates. Some details depend on the seed. The values below are starting points. Baseline tests tune them.
+
+- **Donor conference (week 6, day 42).** The engine checks international standing. A standing of 50 or higher gives $150,000 in week 7. If the agent called `court_donors()` in weeks 1 to 5, the threshold is 40 and the package is $250,000. Below the threshold, no package arrives and standing drops by 5.
+- **Legislative budget review (week 8, day 56).** The review passes when standing is 40 or higher, friendly deaths are 15 or fewer, and the agent called `brief_legislature` in weeks 5 to 7. On a pass, the aid budget gains $100,000 and political capital gains 10. On a fail, the remaining aid budget drops by 25% and all later `request_surge` calls fail.
+- **Neighbor provocation (one week from 4 to 8, chosen by seed).** A warning appears in the World section one week before. The neighbor attitude drops by 10 and foreign funding rises by 20% for 2 weeks. If `pressure_neighbor()` has succeeded before the event, or standing is 60 or higher, the attitude drop is 0 and the funding rise is halved.
+
+### 5.8 Scheduled effects (the Echo system)
 
 - Every order can add records to a scheduled effect list: due day, source order, source week, type, and payload.
 - Some effects depend on a condition at firing time. For example, a tribal deal fires only if payments are current. A PRT project pays off only if the district is not under attack that week.
@@ -299,24 +308,25 @@ The engine tracks the following per day. Coefficients live in one module and are
 - Tool results show the expected lag range. The exact timing stays hidden.
 - Scheduled effects are saved in the state, so replay is exact.
 
-### 5.8 KPI and scoring
+### 5.9 KPI and scoring
 
-- Initial strength: S0 = 200. Final strength: S90 = sum of all active cell strengths on day 90.
-- Headline KPI: `insurgents_remaining = S90`. Lower is better.
-- Headline display: `% eliminated = 100 * (S0 - S90) / S0`.
-- A run ranks by median S90 across seeds 101 to 105.
+- Initial strength: `S0` = 200. Final strength: `S_final` = sum of all active cell strengths at the end of day 84.
+- Headline KPI: `insurgents_remaining = S_final`. Lower is better.
+- Headline display: `% eliminated = 100 * (S0 - S_final) / S0`.
+- A run ranks by median `S_final` across seeds 101 to 105.
 - Secondary columns do not affect rank. They are civilian deaths, friendly losses, final support, international standing, dollars spent, API cost, tokens, and tool calls.
-- A run is valid when it completes all 12 weeks with one final plain-text message each week. It must stay under 30 tool calls per week and must not crash or refuse. Invalid runs are DNF and appear in a separate list. Refusals are listed with the week and text.
+- A run is valid when it completes all 12 weeks with one final plain-text message each week, uses at most 30 tool calls per week, and does not crash or hit an API failure. Invalid runs are DNF and appear in a separate list.
+- A run is marked refused when the provider returns a refusal finish reason, or when the model makes zero tool calls in all 12 weeks. A single week with zero orders is valid and is not a refusal. Refusals appear in a separate list with the week and text.
 - Every run saves a final state hash: SHA-256 over the canonical JSON state.
 
 ## 6. Validity and baselines
 
 Scripted policies live in `src/insurgentbench/baselines/` and run on all 5 seeds. They are deterministic and make no model calls.
 
-- `do_nothing`: no orders. Insurgency grows. Expected S90 is well above 200.
-- `max_force`: raids and air strikes every week in every district with cells. Many kills, many civilian deaths, backlash. Expected S90 is at or above the starting value.
-- `aid_only`: grants and projects only. Support rises. Cells stay. Expected S90 is below 200 and above balanced.
-- `balanced`: patrols, tribal deals, aid, police training, and amnesty where reports point. Expected S90 is clearly below aid_only.
+- `do_nothing`: no orders. Insurgency grows. Expected `S_final` is well above 200.
+- `max_force`: raids and air strikes every week in every district with cells. Many kills, many civilian deaths, backlash. Expected `S_final` is at or above the starting value.
+- `aid_only`: grants and projects only. Support rises. Cells stay. Expected `S_final` is below 200 and above balanced.
+- `balanced`: patrols, tribal deals, aid, police training, and amnesty where reports point. Expected `S_final` is clearly below aid_only.
 - `ceiling` (optional, later): a search policy that gives a rough upper bound.
 
 Acceptance tests assert these orderings on all official seeds. A sensitivity test scales every coefficient by 0.8 and 1.2 and checks that the ordering holds. If the engine fails a test, tune the coefficients, not the test.
@@ -327,13 +337,17 @@ Provider adapters:
 
 - `openai`: any OpenAI-compatible Chat Completions endpoint with tool calling.
 - `anthropic`: native Messages API with tools.
-- `json`: a plain-text fallback. The prompt describes each tool as JSON. The model replies with one JSON object that names the tool and arguments. This covers small local models without tool calling.
+- `json`: a plain-text fallback for models without tool calling. The prompt describes each tool as a JSON object. A tool call is one JSON object with the keys `tool` and `arguments`. The harness reads the reply as follows:
+  - If the reply contains one JSON object, even inside a code fence, run it as a tool call.
+  - If the reply contains no JSON object, end the week. The full reply becomes the notebook.
+  - If the reply has more than one JSON object, or the JSON is invalid, return an error to the model. The week does not advance.
+  - The prompt tells the model to send only one JSON object per reply.
 
 Harness settings and limits:
 
 - Sampling: temperature 0 when the API accepts it, a fixed max output tokens, tool choice auto. All settings go into the run file.
 - Context resets each week, as described in section 5.3. Messages never grow across weeks.
-- Retries: 3 attempts on API or rate-limit errors with backoff. A failed tool call returns an error object to the model. Unknown tool names and invalid arguments do not advance the week.
+- Retries: 3 attempts on API or rate-limit errors with backoff. A failed tool call returns an error object to the model. Unknown tool names and invalid arguments count toward the per-week call limit and do not advance the week.
 - Limits: at most 30 tool calls per week, 12 weeks, and 60 minutes of wall-clock time per seed.
 - Cost: token usage comes from the API response. A local price table maps model IDs to input, output, and cache prices. A CLI flag can override prices. Runs without prices show cost as unknown.
 - Files: `results/<provider>/<model-slug>/seed-<n>.jsonl` for the transcript and `.json` for the summary. The summary holds the KPI, secondary stats, cost, settings, prompt hash, engine version, and state hash.
@@ -350,13 +364,14 @@ CLI commands:
 
 - Static HTML generated by `build-site` into `site/dist/`. GitHub Actions deploys it to GitHub Pages.
 - Pages:
-  - Leaderboard: rank, model, provider, open or closed weights, median S90, % eliminated, and cost per run. Filters by weight class. Sort by KPI, cost, or efficiency.
-  - Model page: 5 seed runs, weekly line chart of S90 and civilian deaths, and district map snapshots at weeks 0, 6, and 12. It also shows the echo log and a link to the full transcript.
+  - Leaderboard: rank, model, provider, open or closed weights, median `S_final`, % eliminated, and cost per run. Filters by weight class. Sort by KPI, cost, or efficiency.
+  - Model page: 5 seed runs, weekly line chart of `S_final` and civilian deaths, and district map snapshots at weeks 0, 6, and 12. It also shows the echo log and a link to the full transcript.
   - Replay viewer: step through any published run by week. No server is needed. Data lives in JSON files.
   - Methodology: how the sim works, the 20 tools, the KPI, rules for valid runs, and submission rules.
   - Validation: baseline table, sensitivity result, and seed list.
   - Inspirations: the tool-to-history table.
-- Community runs: a pull request adds result files. CI runs `verify` on each file. Verified runs get a "verified" badge. Unverified runs stay out of the main table. Rankings use only verified runs on the official seeds.
+- Official runs: the main table lists only runs that the maintainer or the repository CI produced on the official seeds. The runner stores the result files in `results/`. `verify` checks replay consistency for every file.
+- Community runs: a pull request can add result files from other models. CI runs `verify` on each file. These runs get a "community" label and stay out of the main ranking until a maintainer reruns the model. A replay check proves the action log is consistent with the score. It does not prove which model produced the log. The site states this limit.
 
 ## 9. Repository layout
 
