@@ -47,9 +47,21 @@ These input classes and failure modes are likely to break a user or a reviewer. 
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: installable package `insurgentbench`, `insurgentbench.__version__ == "0.1.0"`, `pytest` configuration, Apache-2.0 license.
+- Produces: branch `feat/implementation`, installable package `insurgentbench`, `insurgentbench.__version__ == "0.1.0"`, `pytest` configuration, Apache-2.0 license.
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Create the implementation branch**
+
+Run from the repository root on `main`:
+
+```bash
+git switch main
+git pull --ff-only origin main
+git switch -c feat/implementation
+```
+
+Expected: `git branch --show-current` prints `feat/implementation`.
+
+- [ ] **Step 2: Write the failing test**
 
 ```python
 # tests/test_package.py
@@ -59,12 +71,12 @@ def test_version():
     assert insurgentbench.__version__ == "0.1.0"
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [ ] **Step 3: Run the test to verify it fails**
 
 Run: `pytest tests/test_package.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'insurgentbench'`.
 
-- [ ] **Step 3: Create the package files**
+- [ ] **Step 4: Create the package files**
 
 `pyproject.toml`: setuptools build backend, name `insurgentbench`, version `0.1.0`, `requires-python = ">=3.12"`, `license = "Apache-2.0"`, `license-files = ["LICENSE"]`, dependencies `httpx>=0.27` and `jinja2>=3.1`, optional dependency group `dev = ["pytest>=8"]`, and pytest `testpaths = ["tests"]`. Do not add the console script yet; Task 18 adds it.
 
@@ -74,12 +86,12 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'insurgentbench'`.
 
 `src/insurgentbench/__init__.py`: `__version__ = "0.1.0"`.
 
-- [ ] **Step 4: Install and run the test**
+- [ ] **Step 5: Install and run the test**
 
 Run: `python -m pip install -e ".[dev]"` then `pytest tests/test_package.py -v`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add pyproject.toml LICENSE .gitignore src/insurgentbench/__init__.py tests/test_package.py
