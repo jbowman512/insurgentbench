@@ -2,7 +2,7 @@ import dataclasses
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from insurgentbench import __version__
@@ -30,6 +30,10 @@ class RunSettings:
     max_wall_seconds: float = 3600.0
     coeff_scale: float = 1.0
     price_overrides: dict | None = None
+    timeout: float = 120.0
+    retries: int = 3
+    retry_backoff: list[float] = field(default_factory=lambda: [1.0, 2.0])
+    extra_body: dict = field(default_factory=dict)
 
 
 def model_slug(model: str) -> str:
@@ -91,6 +95,10 @@ def run_episode(
         "max_tool_calls_per_week": max_calls,
         "max_wall_seconds": settings.max_wall_seconds,
         "coeff_scale": settings.coeff_scale,
+        "timeout": settings.timeout,
+        "retries": settings.retries,
+        "retry_backoff": list(settings.retry_backoff),
+        "extra_body": settings.extra_body,
     }
     write_entry(
         {
@@ -121,13 +129,20 @@ def run_episode(
                 stop_run = True
                 break
             response = None
-            for attempt in range(3):
+            retries = max(1, int(settings.retries))
+            for attempt in range(retries):
                 try:
                     response = provider.complete(messages, tool_schemas())
                     break
                 except ProviderError:
-                    if attempt < 2:
-                        sleep(1.0 if attempt == 0 else 2.0)
+                    if attempt < retries - 1:
+                        if settings.retry_backoff:
+                            delay = settings.retry_backoff[
+                                min(attempt, len(settings.retry_backoff) - 1)
+                            ]
+                        else:
+                            delay = 0.0
+                        sleep(delay)
             if response is None:
                 status = "dnf"
                 status_detail = "provider_error"

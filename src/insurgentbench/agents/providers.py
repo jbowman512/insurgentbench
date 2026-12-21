@@ -106,12 +106,14 @@ class _OpenAIBase:
         temperature: float = 0.0,
         timeout: float = 120.0,
         transport=None,
+        extra_body: dict | None = None,
     ):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
         self.max_tokens = max_tokens
         self.temperature = temperature
+        self.extra_body = dict(extra_body or {})
         self.client = httpx.Client(timeout=timeout, transport=transport)
 
     def _post(self, body: dict) -> dict:
@@ -193,6 +195,7 @@ class OpenAIChatProvider(_OpenAIBase):
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
         }
+        body.update(self.extra_body)
         data = self._post(body)
         text, tool_calls, stop_reason, usage = self._parse_choice(data)
         return ProviderResponse(
@@ -213,6 +216,7 @@ class JsonProtocolProvider(_OpenAIBase):
         temperature: float = 0.0,
         timeout: float = 120.0,
         transport=None,
+        extra_body: dict | None = None,
     ):
         super().__init__(
             model,
@@ -222,6 +226,7 @@ class JsonProtocolProvider(_OpenAIBase):
             temperature=temperature,
             timeout=timeout,
             transport=transport,
+            extra_body=extra_body,
         )
         self._counter = 0
 
@@ -232,6 +237,7 @@ class JsonProtocolProvider(_OpenAIBase):
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
         }
+        body.update(self.extra_body)
         data = self._post(body)
         text, _ignored, stop_reason, usage = self._parse_choice(data)
         if stop_reason == "refusal":
@@ -369,12 +375,14 @@ class AnthropicProvider:
         temperature: float = 0.0,
         timeout: float = 120.0,
         transport=None,
+        extra_body: dict | None = None,
     ):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
         self.max_tokens = max_tokens
         self.temperature = temperature
+        self.extra_body = dict(extra_body or {})
         self.client = httpx.Client(timeout=timeout, transport=transport)
 
     def complete(self, messages: list[dict], tools: list[dict]) -> ProviderResponse:
@@ -388,6 +396,7 @@ class AnthropicProvider:
         }
         if system_text:
             body["system"] = system_text
+        body.update(self.extra_body)
         headers = {
             "x-api-key": self._api_key,
             "anthropic-version": "2023-06-01",
