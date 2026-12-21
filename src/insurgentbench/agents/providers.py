@@ -250,10 +250,18 @@ def _tool_call_parts(call):
         return call.id, call.name, call.arguments
     if isinstance(call, dict) and "function" in call:
         function = call.get("function") or {}
+        arguments = function.get("arguments")
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments) if arguments.strip() else {}
+            except json.JSONDecodeError:
+                arguments = {}
+        if not isinstance(arguments, dict):
+            arguments = {}
         return (
             str(call.get("id", "")),
             str(function.get("name", "")),
-            function.get("arguments") if isinstance(function.get("arguments"), dict) else {},
+            arguments,
         )
     if isinstance(call, dict):
         return (
