@@ -1,6 +1,8 @@
 from .models import Cell, District, GameState, PlannedAttack
+from .orders import security_on_day
 from .rng import check, roll
 from .scenarios import neighbors
+from .state_ops import add_civilian_deaths, add_echo, add_friendly_deaths
 
 
 def pressure(state: GameState, district_id: str) -> float:
@@ -304,3 +306,161 @@ def plan_insurgency(state: GameState) -> None:
     cell_ids = sorted(state.cells)
     for cell_id in cell_ids:
         _plan_cell(state, state.cells[cell_id])
+
+
+def _attack_base(state: GameState, attack_type: str) -> float:
+    coeffs = state.coeffs
+    return {
+        "hit_and_run": coeffs.hit_and_run_base,
+        "roadside_bomb": coeffs.roadside_bomb_base,
+        "assassination": coeffs.assassination_base,
+        "project_attack": coeffs.project_attack_base,
+        "intimidation": coeffs.intimidation_base,
+        "mass_casualty": coeffs.mass_casualty_base,
+    }[attack_type]
+
+
+def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
+    cell = state.cells[attack.cell_id]
+    district = state.districts[attack.district_id]
+    network = state.networks[attack.network_id]
+    coeffs = state.coeffs
+    day = attack.day
+    security = security_on_day(state, attack.district_id, day)
+    p_success = (
+        _attack_base(state, attack.attack_type)
+        * min(1.0, cell.strength / coeffs.strength_divisor)
+        * (0.5 + 0.5 * cell.funding)
+        * (1 - coeffs.security_mitigation * security)
+        * (1 + coeffs.support_bonus * (1 - district.support))
+    )
+    p_success = min(1.0, max(0.0, p_success))
+    state.stats.attacks_total += 1
+    success = check(
+        state,
+        "insurgent_attack",
+        f"{attack.cell_id}:{attack.attack_type}",
+        p_success,
+    )
+    if success:
+        if attack.attack_type == "hit_and_run":
+            n = coeffs.hit_and_run_min_deaths + int(
+                roll(state.seed, state.week, day, "attack_deaths", cell.id)
+                * (coeffs.hit_and_run_max_deaths - coeffs.hit_and_run_min_deaths + 1)
+            )
+            add_friendly_deaths(state, n)
+        elif attack.attack_type == "roadside_bomb":
+            n = coeffs.roadside_min_deaths + int(
+                roll(state.seed, state.week, day, "attack_deaths", cell.id)
+                * (coeffs.roadside_max_deaths - coeffs.roadside_min_deaths + 1)
+            )
+            add_friendly_deaths(state, n)
+        elif attack.attack_type == "assassination":
+            district.admin_presence = max(
+                0.0, district.admin_presence - coeffs.assassination_admin_drop
+            )
+            if attack.target_kind == "tribal_leader" and district.tribal_deal == "active":
+                district.tribal_deal = "lapsed"
+        elif attack.attack_type == "project_attack":
+            project = None
+            if attack.project_id:
+                project = next((p for p in state.projects if p.id == attack.project_id), None)
+            if project is None:
+                project = next(
+                    (
+                        p
+                        for p in state.projects
+                        if p.district_id == district.id and p.status != "destroyed"
+                    ),
+                    None,
+                )
+            if project is not None:
+                project.status = "destroyed"
+        elif attack.attack_type == "intimidation":
+            district.intel = max(0.0, district.intel - coeffs.intimidation_intel_drop)
+            district.support = max(0.0, district.support - coeffs.intimidation_support_drop)
+        elif attack.attack_type == "mass_casualty":
+            n = int(coeffs.mass_casualty_min_deaths) + int(
+                roll(state.seed, state.week, day, "mass_casualty_deaths", cell.id)
+                * (coeffs.mass_casualty_max_deaths - coeffs.mass_casualty_min_deaths + 1)
+            )
+            add_civilian_deaths(state, district.id, n)
+            state.standing = max(0.0, state.standing - coeffs.mass_casualty_standing_drop)
+            network.used_mass_casualty = True
+            district.support = min(1.0, district.support + coeffs.mass_casualty_support_gain)
+        district.incident_week = state.week
+        add_echo(
+            state,
+            f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} succeeded.",
+        )
+    else:
+        loss = coeffs.attack_failure_min_loss + int(
+            roll(state.seed, state.week, day, "attack_failure_loss", cell.id)
+            * (coeffs.attack_failure_max_loss - coeffs.attack_failure_min_loss + 1)
+        )
+        cell.strength = max(0, cell.strength - int(loss))
+        district.intel = min(1.0, district.intel + coeffs.attack_failure_intel_gain)
+        cell.mode = "dark"
+        cell.dark_until_day = day + 7
+
+
+def resolve_attacks_due(state: GameState, day: int) -> None:
+    remaining = []
+    for attack in state.planned_attacks:
+        if attack.day == day:
+            resolve_attack(state, attack)
+            if attack.is_counterattack:
+                network = state.networks[attack.network_id]
+                if network.pending_retaliation_day == day:
+                    network.pending_retaliation_day = None
+        else:
+            remaining.append(attack)
+    state.planned_attacks = remaining
+
+
+def run_comms_checks(state: GameState, day: int) -> None:
+    coeffs = state.coeffs
+    week_start = (state.week - 1) * 7 + 1
+    week_end = state.week * 7
+    for network_id in sorted(state.networks):
+        network = state.networks[network_id]
+        if network.comms_tier not in ("phone", "encrypted"):
+            continue
+        cells = sorted(
+            (cell for cell in state.cells.values() if cell.network_id == network_id),
+            key=lambda c: c.id,
+        )
+        non_dark = [cell for cell in cells if cell.mode != "dark"]
+        if not non_dark:
+            continue
+        active_cells = len(non_dark)
+        E = min(
+            1.0,
+            coeffs.comms_exposure_base + coeffs.comms_exposure_per_cell * active_cells,
+        )
+        if network.comms_tier == "encrypted":
+            E *= coeffs.encrypted_exposure_factor
+        planned_count = sum(
+            1
+            for attack in state.planned_attacks
+            if attack.network_id == network_id and week_start <= attack.day <= week_end
+        )
+        if planned_count >= 2:
+            E = min(1.0, E + coeffs.comms_coordination_bonus)
+        relevant_districts = [state.districts[cell.district_id] for cell in cells]
+        isr_here = 1.0 if any(d.isr_until_day >= day for d in relevant_districts) else 0.0
+        intel = max((d.intel for d in relevant_districts), default=0.0)
+        chance = E * (coeffs.comms_base + coeffs.comms_isr * isr_here + coeffs.comms_intel * intel)
+        if not check(state, "comms_detect", network.id, chance):
+            continue
+        network.leader_exposed_until_day = max(network.leader_exposed_until_day, day + 7)
+        district_ids = {cell.district_id for cell in cells}
+        for district_id in district_ids:
+            district = state.districts[district_id]
+            district.intel = min(1.0, district.intel + coeffs.comms_detect_intel_gain)
+        lowest = non_dark[0]
+        lowest.mode = "dark"
+        lowest.dark_until_day = day + 7
+        highest_intel = max(state.districts[did].intel for did in district_ids)
+        if highest_intel >= 0.45:
+            add_echo(state, f"Signals report: network {network.id} traffic detected.")
