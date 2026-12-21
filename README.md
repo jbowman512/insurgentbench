@@ -30,6 +30,8 @@ insurgentbench run --provider openai --model MODEL_ID --seeds 101,102,103,104,10
 
 Use `--provider anthropic` for the Anthropic adapter. Use `--provider json` for a plain-JSON fallback. Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment. The command writes files to `results/<provider>/<model-slug>/`.
 
+Set `--price-input`, `--price-output`, and `--price-cache-read` to give prices in USD per million tokens. Runs without prices show cost as unknown.
+
 Run the scripted baselines:
 
 ```bash

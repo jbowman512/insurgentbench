@@ -379,6 +379,14 @@ def _handle_build_checkpoint(state: GameState, args: dict) -> None:
         raise OrderError("That structure already exists.")
     if _queued(state, "build_checkpoint", district=district.id, kind=kind):
         raise OrderError("That structure is already queued.")
+    if any(
+        effect.status == "pending"
+        and effect.kind == "build_complete"
+        and (effect.district_id or effect.payload.get("district_id")) == district.id
+        and effect.payload.get("kind") == kind
+        for effect in state.scheduled
+    ):
+        raise OrderError("That structure is already queued.")
     cost = CHECKPOINT_COST if kind == "checkpoint" else WALL_COST
     if state.budget < cost:
         raise OrderError("Not enough budget.")

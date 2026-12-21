@@ -12,11 +12,11 @@
 
 Each run has two files in the same directory. The summary file is `seed-<n>.json`. The transcript file is `seed-<n>.jsonl`. The summary names the transcript in the `transcript_file` field.
 
-The summary holds the KPI, secondary values, history, snapshots, echo log, cost, tokens, settings, engine version, prompt hash, state hash, and transcript name.
+The summary holds the KPI, secondary values, history, and snapshots. It also holds the echo log, cost, tokens, settings, engine version, prompt hash, state hash, and transcript name.
 
 ## What CI checks
 
-CI runs `pytest -q` on every push and pull request. When result files exist, CI runs `insurgentbench verify` on each one. Verification replays the action log and checks the state hash, KPI, stats, history, snapshots, echo log, tokens, tool calls, settings, and cost.
+CI runs `pytest -q` on every push and pull request. When result files exist, CI runs `insurgentbench verify` on each one. Verification replays the action log. It checks the state hash, KPI, stats, history, snapshots, echo log, tokens, tool calls, settings, and cost.
 
 ## Main table rule
 

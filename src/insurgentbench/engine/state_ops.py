@@ -76,6 +76,7 @@ def observers_active(state: GameState) -> bool:
 
 
 def add_civilian_deaths(state: GameState, district_id: str, n: int) -> None:
+    n = int(n)
     state.stats.civilian_deaths += n
     district = state.districts[district_id]
     district.support = max(0.0, district.support - 0.04 * n)
@@ -88,7 +89,7 @@ def add_civilian_deaths(state: GameState, district_id: str, n: int) -> None:
 
 
 def add_friendly_deaths(state: GameState, n: int) -> None:
-    state.stats.friendly_deaths += n
+    state.stats.friendly_deaths += int(n)
 
 
 def week_end_day(state: GameState) -> int:

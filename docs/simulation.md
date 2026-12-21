@@ -48,7 +48,7 @@ The booleans count as 1 or 0. `presence`, `protect`, and `recon` are company cou
 
 The planner runs at the end of each week and plans the next week before the Monday briefing. It plans week 1 at campaign start. It does not read the order queue.
 
-A network with `phone` comms and commander quality at least 0.7, funding at least 0.55, and an active commander can upgrade to `encrypted` comms with chance `comms_upgrade_chance`.
+A network can upgrade from `phone` comms to `encrypted` comms. It needs commander quality at least 0.7, funding at least 0.55, and an active commander. The chance is `comms_upgrade_chance`.
 
 A cell becomes `warned` when one condition holds. District support is 0.45 or less. The network has `phone` or `encrypted` comms and at least 2 active cells. The cell leader quality is 0.7 or more. If no condition holds, the cell becomes `active`.
 
@@ -75,7 +75,7 @@ A network with `phone` or `encrypted` comms plans at most 2 attacks per week. At
 
 ## Counterattacks
 
-A network checks for a new counterattack when it has a valid grudge and an active cell with strength at least `retaliation_min_strength`. A new grudge replaces a pending counterattack. A pending counterattack stays when no newer grudge exists.
+A network checks for a new counterattack when it has a valid grudge. It also needs an active cell with strength at least `retaliation_min_strength`. A new grudge replaces a pending counterattack. A pending counterattack stays when no newer grudge exists.
 
 ```text
 d = 1 + int(roll("retaliation_delay") * retaliation_max_delay)
@@ -123,7 +123,7 @@ if planned_attacks_this_week >= 2: E = min(1, E + comms_coordination_bonus)
 chance = E * (comms_base + comms_isr * isr_here + comms_intel * intel)
 ```
 
-On success, the leader is exposed for 7 days. Each district with a network cell gains `comms_detect_intel_gain` intel. The lowest non-dark cell goes dark for 7 days.
+On success, the leader location becomes known for 7 days. Each district with a network cell gains `comms_detect_intel_gain` intel. The lowest non-dark cell goes dark for 7 days.
 
 ## Security levels and orders
 
@@ -145,15 +145,15 @@ The cordon term applies on days 2 to 4.
 - `night_raid` also requires the target cell to be in the named district.
 - `target_leader` lowers the network comms tier by one step. It schedules a successor and makes the cell dark.
 - `air_strike` kills `max(1, int(strength * air_strike_kill_fraction))` fighters. Civilian hit chance is `air_strike_civilian_base - air_strike_civilian_intel * intel`. It lowers standing by `air_strike_standing_drop` and schedules an investigation.
-- `assign_isr` sets ISR through `week_end_day + 7` and adds 0.10 intel.
+- `assign_isr` sets ISR through `week_end_day + 7` and adds 0.10 intel immediately.
 - `build_checkpoint` schedules a checkpoint for `week_end_day` or a wall for `week_end_day + 7`. Structure friction arrives 14 days later.
 - `harsh_interrogation` adds `interrogation_intel_gain` intel, marks detainees, exposes the leader location in the district for 7 days, and schedules a scandal check.
 
 ## Governance, information, politics, and diplomacy
 
 - `tribal_engagement` sets the deal to `negotiating`. The deal flips after 14 days. Each payment costs $10,000. Two missed payments make the deal lapse.
-- `cerp_grant` creates a project with support gain 0.05 for cash for work, 0.04 for small grant, and 0.03 for seeds and tools. The project completes in 7 days.
-- `prt_project` creates a project with support and economy gains by kind: school 0.10 and 4, clinic 0.12 and 4, water 0.10 and 5, road 0.06 and 7, power 0.08 and 8. The project completes in 21 or 28 days.
+- `cerp_grant` creates a project with a support gain by kind. Cash for work gives 0.05, small grant gives 0.04, and seeds and tools give 0.03. The project completes in 7 days.
+- `prt_project` creates a project with support and economy gains by kind. A school gives 0.10 support and 4 economy. A clinic gives 0.12 support and 4 economy. Water gives 0.10 support and 5 economy. A road gives 0.06 support and 7 economy. Power gives 0.08 support and 8 economy. The project completes in 21 or 28 days.
 - `train_local_forces` schedules police gains of 0.20 at day + 14 and 0.15 at day + 21. The gain halves when aid spending is above $700,000.
 - `offer_amnesty` schedules pulses at day + 7 and day + 14. A pulse removes `int(strength * amnesty_share * support)` fighters from each non-dark cell.
 - `information_operation` schedules a support shift of 0.05. A later incident reverses the shift and lowers standing by 2.
@@ -184,7 +184,7 @@ recruits = int((grievance * (1 - support) * recruit_base
              * boost * tribal_factor)
 ```
 
-`boost` is `foreign_funding_boost_multiplier` while foreign funding is boosted. It starts at `recruit_boost`. The fixed neighbor provocation sets it to 1.1 when mitigated and to `recruit_boost` when not mitigated. `tribal_factor` is `recruit_tribal_factor` for an active deal.
+`boost` is `foreign_funding_boost_multiplier` while the foreign funding boost is active. It starts at `recruit_boost`. The fixed neighbor provocation sets it to 1.1 when mitigated. It sets it to `recruit_boost` when not mitigated. `tribal_factor` is `recruit_tribal_factor` for an active deal.
 
 ```text
 cell.funding += cell_funding_drift * (network.funding - cell.funding)
@@ -221,8 +221,8 @@ On day 70, each detainee goes to the lowest-ID non-dark cell in the same distric
 - Project sabotage chance is `sabotage_base + sabotage_police * (1 - police)`. A destroyed or completed project pays no completion gain.
 - Surge arrival adds the requested companies with the next free numeric IDs.
 - Fixed donor conference fires on day 42. The threshold is 40 with an early donor call and 50 without one. The package is $250,000 or $150,000. Failure lowers standing by 5.
-- Fixed budget review fires on day 56. It passes with standing at least 40, friendly deaths at most 15, and a legislature brief in weeks 5 to 7. A pass adds $100,000 and 10 political capital. A failure cuts the budget by 25 percent and blocks later surge requests.
-- Fixed neighbor provocation fires in a seed week from 4 to 8. Pressure success or standing at least 60 keeps neighbor attitude. Otherwise neighbor attitude falls by 10. Foreign funding rises for 14 days. The funding multiplier halves when the response is mitigated.
+- Fixed budget review fires on day 56. It passes with standing at least 40 and friendly deaths at most 15. It also needs a legislature brief in weeks 5 to 7. A pass adds $100,000 and 10 political capital. A failure cuts the budget by 25 percent and blocks later surge requests.
+- Fixed neighbor provocation fires in a seed week from 4 to 8. Pressure success or standing at least 60 keeps neighbor attitude. Otherwise neighbor attitude falls by 10. Foreign funding rises for 14 days. Mitigation halves the funding multiplier.
 
 ## Coefficients
 
@@ -307,7 +307,7 @@ security_presence = 0.05
 security_protect = 0.15
 security_cordon = 0.15
 security_police = 0.3
-security_checkpoint = 0.05
+security_checkpoint = 0.1
 security_wall = 0.15
 security_isr = 0.05
 raid_base = 0.25

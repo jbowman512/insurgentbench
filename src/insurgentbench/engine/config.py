@@ -137,7 +137,7 @@ class Coeffs:
     security_protect: float = 0.15
     security_cordon: float = 0.15
     security_police: float = 0.30
-    security_checkpoint: float = 0.05
+    security_checkpoint: float = 0.10
     security_wall: float = 0.15
     security_isr: float = 0.05
 

@@ -35,7 +35,7 @@ def _confidence_label(intel: float) -> str:
 
 
 def _within_next_week(day: int, state: GameState) -> bool:
-    return state.day <= day <= state.day + 7
+    return state.day <= day <= min(TOTAL_DAYS, state.day + 6)
 
 
 def estimate_cell(state: GameState, cell: Cell) -> dict | None:
@@ -174,13 +174,16 @@ def _world_lines(state: GameState) -> list[str]:
         lines.append(f"{names[key]}: {_support_label(attitude)}.")
     if state.observers_start_day <= state.day <= state.observers_until_day:
         lines.append("International observers: present in the province.")
-    if any(
-        effect.kind == "fixed_neighbor_provocation"
-        and effect.status == "pending"
-        and _within_next_week(effect.due_day, state)
-        for effect in state.scheduled
-    ):
-        lines.append("Warning: a neighbor provocation is likely this week.")
+    for effect in state.scheduled:
+        if (
+            effect.kind == "fixed_neighbor_provocation"
+            and effect.status == "pending"
+            and state.day <= effect.due_day <= state.day + 14
+        ):
+            event_week = (effect.due_day - 1) // 7 + 1
+            when = "this week" if event_week <= state.week else "next week"
+            lines.append(f"Warning: a neighbor provocation is likely {when}.")
+            break
     return lines
 
 

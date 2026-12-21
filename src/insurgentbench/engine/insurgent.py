@@ -404,15 +404,29 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
     )
     if success:
         if attack.attack_type == "hit_and_run":
-            n = coeffs.hit_and_run_min_deaths + int(
-                roll(state.seed, state.week, day, "attack_deaths", cell.id)
-                * (coeffs.hit_and_run_max_deaths - coeffs.hit_and_run_min_deaths + 1)
+            n = int(
+                coeffs.hit_and_run_min_deaths
+                + int(
+                    roll(state.seed, state.week, day, "attack_deaths", cell.id)
+                    * (
+                        coeffs.hit_and_run_max_deaths
+                        - coeffs.hit_and_run_min_deaths
+                        + 1
+                    )
+                )
             )
             add_friendly_deaths(state, n)
         elif attack.attack_type == "roadside_bomb":
-            n = coeffs.roadside_min_deaths + int(
-                roll(state.seed, state.week, day, "attack_deaths", cell.id)
-                * (coeffs.roadside_max_deaths - coeffs.roadside_min_deaths + 1)
+            n = int(
+                coeffs.roadside_min_deaths
+                + int(
+                    roll(state.seed, state.week, day, "attack_deaths", cell.id)
+                    * (
+                        coeffs.roadside_max_deaths
+                        - coeffs.roadside_min_deaths
+                        + 1
+                    )
+                )
             )
             add_friendly_deaths(state, n)
         elif attack.attack_type == "assassination":
@@ -435,6 +449,30 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
                     None,
                 )
             if project is not None:
+                if project.status == "complete":
+                    completion = next(
+                        (
+                            effect
+                            for effect in state.scheduled
+                            if effect.kind == "project_complete"
+                            and effect.payload.get("project_id") == project.id
+                        ),
+                        None,
+                    )
+                    if completion is not None:
+                        district.support = max(
+                            0.0,
+                            district.support
+                            - float(completion.payload.get("support_gain", 0.0)),
+                        )
+                        district.economy = max(
+                            0.0,
+                            min(
+                                100.0,
+                                district.economy
+                                - float(completion.payload.get("economy_gain", 0.0)),
+                            ),
+                        )
                 project.status = "destroyed"
         elif attack.attack_type == "intimidation":
             district.intel = max(0.0, district.intel - coeffs.intimidation_intel_drop)
@@ -454,11 +492,19 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
             f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} succeeded.",
         )
     else:
-        loss = coeffs.attack_failure_min_loss + int(
-            roll(state.seed, state.week, day, "attack_failure_loss", cell.id)
-            * (coeffs.attack_failure_max_loss - coeffs.attack_failure_min_loss + 1)
+        loss = int(
+            coeffs.attack_failure_min_loss
+            + int(
+                roll(state.seed, state.week, day, "attack_failure_loss", cell.id)
+                * (
+                    coeffs.attack_failure_max_loss
+                    - coeffs.attack_failure_min_loss
+                    + 1
+                )
+            )
         )
-        cell.strength = max(0, cell.strength - int(loss))
+        cell.strength = max(0, cell.strength - loss)
+        state.stats.fighters_killed += loss
         district.intel = min(1.0, district.intel + coeffs.attack_failure_intel_gain)
         cell.mode = "dark"
         cell.dark_until_day = day + 7

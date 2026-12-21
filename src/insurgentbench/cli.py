@@ -28,7 +28,15 @@ _DEFAULT_KEY_ENV = {
 
 
 def _parse_seeds(value: str) -> list[int]:
-    return [int(part.strip()) for part in value.split(",") if part.strip()]
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if not parts:
+        raise argparse.ArgumentTypeError("At least one seed is required.")
+    try:
+        return [int(part) for part in parts]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Seeds must be comma-separated integers."
+        ) from exc
 
 
 def build_provider(
@@ -96,7 +104,7 @@ def _command_run(args) -> int:
     )
     provider = build_provider(args.provider, args.model, base_url, api_key, settings)
     out_dir = Path(args.out) / args.provider / model_slug(args.model)
-    seeds = _parse_seeds(args.seeds)
+    seeds = args.seeds
     all_valid = True
     for seed in seeds:
         summary = run_episode(seed, provider, settings, out_dir)
@@ -147,7 +155,7 @@ def _command_build_site(args) -> int:
 
 
 def _command_baseline(args) -> int:
-    seeds = _parse_seeds(args.seeds)
+    seeds = args.seeds
     results = run_all(seeds=tuple(seeds))
     sensitivity = {
         str(scale): run_all(seeds=tuple(seeds), coeff_scale=scale)
@@ -181,7 +189,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--model", required=True)
     run_parser.add_argument("--base-url", default=None)
     run_parser.add_argument("--api-key-env", default=None)
-    run_parser.add_argument("--seeds", default="101,102,103,104,105")
+    run_parser.add_argument("--seeds", type=_parse_seeds, default=list(OFFICIAL_SEEDS))
     run_parser.add_argument("--out", default="results")
     run_parser.add_argument("--weights", default="unknown", choices=["open", "closed", "unknown"])
     run_parser.add_argument("--max-tokens", type=int, default=4096)
@@ -200,7 +208,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     baseline_parser = subparsers.add_parser("baseline", help="Run the scripted baselines.")
     baseline_parser.add_argument("--out", default="results/baselines")
-    baseline_parser.add_argument("--seeds", default=",".join(str(s) for s in OFFICIAL_SEEDS))
+    baseline_parser.add_argument("--seeds", type=_parse_seeds, default=list(OFFICIAL_SEEDS))
     baseline_parser.set_defaults(func=_command_baseline)
 
     play_parser = subparsers.add_parser("play", help="Play a campaign in the terminal.")

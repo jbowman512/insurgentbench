@@ -13,7 +13,7 @@ The province, groups, districts, and networks are fictional. No scenario copies 
 | `build_checkpoint` | Baghdad walls and biometric checkpoints, 2007. |
 | `harsh_interrogation` | Detention practices of the GWOT era. |
 | `tribal_engagement` | Anbar Awakening and Sons of Iraq, 2006 to 2008. |
-| `cerp_grant` | Commander's Emergency Response Program. |
+| `cerp_grant` | Emergency Response Program for commanders. |
 | `prt_project` | Provincial Reconstruction Teams. |
 | `train_local_forces` | Coalition police training. |
 | `offer_amnesty` | Reintegration programs. |

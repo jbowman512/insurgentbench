@@ -426,7 +426,7 @@ def parse_json_reply(text: str) -> tuple[dict | None, str | None]:
         try:
             obj, end = decoder.raw_decode(stripped, start)
         except json.JSONDecodeError:
-            if not objects and stripped.lstrip().startswith("{"):
+            if stripped[start:].lstrip().startswith("{"):
                 return None, "Invalid JSON."
             index = start + 1
             continue
