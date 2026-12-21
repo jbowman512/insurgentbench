@@ -38,13 +38,13 @@ Run with a JSON config file:
 cp configs/run.example.json configs/run.json
 ```
 
-The stock example targets a local `llama.cpp` server at `http://127.0.0.1:8080/v1`. Edit the model name and settings in `configs/run.json`. Set `LLAMA_CPP_API_KEY=local` in the environment. Then run:
+The stock example uses an OpenAI-compatible configuration. Comments in the file show settings for cloud APIs, local `llama.cpp`, native Anthropic, and the plain-JSON fallback. Edit `provider`, `base_url`, `api_key_env`, `model`, and prices in `configs/run.json`. Then run:
 
 ```bash
 insurgentbench run --config configs/run.json
 ```
 
-Config files accept `//` and `/* ... */` comments. Use `extra_body` for local sampling fields such as `top_k`, `min_p`, and `repeat_penalty`. You can also pass reasoning fields supported by your engine. For a remote OpenAI-compatible API, change `base_url`, `api_key_env`, and `model`. Command line flags override config values. The run summary and transcript record the effective settings.
+Config files accept `//` and `/* ... */` comments. Use `extra_body` for sampling fields such as `top_k`, `min_p`, and `repeat_penalty`, or for reasoning fields supported by your server. Command line flags override config values. The run summary and transcript record the effective settings.
 
 Run the scripted baselines:
 

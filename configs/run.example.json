@@ -1,13 +1,20 @@
 {
-  // Stock run config for an OpenAI-compatible local server.
-  // llama.cpp example: llama-server -m MODEL.gguf --port 8080
+  // Stock config for an OpenAI-compatible endpoint.
+  // Cloud examples:
+  //   OpenAI: base_url https://api.openai.com/v1, api_key_env OPENAI_API_KEY
+  //   OpenRouter: base_url https://openrouter.ai/api/v1, api_key_env OPENROUTER_API_KEY
+  // Local example:
+  //   llama.cpp: base_url http://127.0.0.1:8080/v1, api_key_env LLAMA_CPP_API_KEY
+  // Native Anthropic: provider "anthropic", base_url https://api.anthropic.com,
+  // and api_key_env ANTHROPIC_API_KEY.
+  // Plain-JSON fallback: provider "json".
   "provider": "openai",
-  "base_url": "http://127.0.0.1:8080/v1",
-  "api_key_env": "LLAMA_CPP_API_KEY",
-  "model": "local-model",
+  "base_url": "https://api.openai.com/v1",
+  "api_key_env": "OPENAI_API_KEY",
+  "model": "YOUR_MODEL_ID",
   "seeds": [101],
   "out": "results",
-  "weights": "open",
+  "weights": "unknown",
   "max_tokens": 32000,
   "temperature": 0.0,
   "max_tool_calls_per_week": 30,
@@ -17,16 +24,14 @@
   "retries": 3,
   "retry_backoff": [1.0, 2.0],
   "prices": {
+    // Set prices in USD per million tokens. Local servers can use 0.
     "input": 0.0,
     "output": 0.0,
     "cache_read": 0.0
   },
   "extra_body": {
     // These fields pass directly into the chat completions request.
-    // llama.cpp accepts top_k, min_p, repeat_penalty, seed, n_predict, and stop.
-    // Add the reasoning field that your engine accepts.
-    "top_k": 40,
-    "min_p": 0.05,
-    "repeat_penalty": 1.1
+    // Local llama.cpp examples: "top_k": 40, "min_p": 0.05, "repeat_penalty": 1.1
+    // For reasoning models, add the reasoning field accepted by your server.
   }
 }
