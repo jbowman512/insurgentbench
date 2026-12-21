@@ -1,6 +1,28 @@
+# Byte-compiled Python files
 __pycache__/
-.pytest_cache/
-.venv/
+*.py[cod]
+*$py.class
+
+# Packaging artifacts
+build/
+dist/
 *.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local environment files
 .env
+.env.*
+
+# Generated site output
 site/dist/
+
+# Local agent workspace
+.superpowers/
