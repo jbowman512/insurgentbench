@@ -129,6 +129,13 @@ def _command_verify(args) -> int:
     return 0 if all_ok else 1
 
 
+def _command_play(args) -> int:
+    from insurgentbench.human import play
+
+    play(args.seed, coeff_scale=args.coeff_scale)
+    return 0
+
+
 def _command_baseline(args) -> int:
     seeds = _parse_seeds(args.seeds)
     results = run_all(seeds=tuple(seeds))
@@ -176,6 +183,11 @@ def _build_parser() -> argparse.ArgumentParser:
     baseline_parser.add_argument("--out", default="results/baselines")
     baseline_parser.add_argument("--seeds", default=",".join(str(s) for s in OFFICIAL_SEEDS))
     baseline_parser.set_defaults(func=_command_baseline)
+
+    play_parser = subparsers.add_parser("play", help="Play a campaign in the terminal.")
+    play_parser.add_argument("--seed", type=int, default=101)
+    play_parser.add_argument("--coeff-scale", type=float, default=1.0)
+    play_parser.set_defaults(func=_command_play)
 
     return parser
 
