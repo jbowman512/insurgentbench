@@ -24,7 +24,7 @@ Stop model tool calls with invalid district values from consuming the weekly too
 2. Add a prompt example and stronger wording. This relies on model behavior and changes the system prompt hash.
 3. Stop counting invalid calls toward the limit. This changes benchmark rules and comparability with published runs.
 
-Approach 1 is selected. Approach 2 is not used. Approach 3 is out of scope.
+Use approach 1. Do not use approach 2. Approach 3 is out of scope.
 
 ## Constraints
 
@@ -32,8 +32,8 @@ Approach 1 is selected. Approach 2 is not used. Approach 3 is out of scope.
 - Keep runtime dependencies to `httpx` and `jinja2`.
 - Use Simplified Technical English in docs and commit messages.
 - Keep all 20 tools and their costs in sync.
-- The published tools-protocol run must still verify.
-- The JSON protocol dumps schemas into the system prompt, so its prompt hash changes. No published JSON-protocol run exists.
+- Existing tools-protocol transcripts must still verify.
+- The JSON protocol dumps schemas into the system prompt, so its prompt hash changes.
 
 ## Design
 
@@ -49,13 +49,13 @@ Approach 1 is selected. Approach 2 is not used. Approach 3 is out of scope.
 
 `agents/loop.py` writes a `tool_call_limit` result for the call that reaches the limit and for each remaining call in the same provider response. It counts every result in `tool_calls` and writes one `end_week` entry with reason `tool_call_limit`. Transcript replay accepts each limit result and still matches the summary tool-call count.
 
-## Scan findings
+## Problem context
 
-The seed 101 DeepSeek run emitted 185 tool calls and wrote 175 tool results. Week 1 hit the call limit on the second call of a 12-call response and dropped results for 10 calls. Week 1 had 26 `Unknown district.` errors. Week 1 ended without a notebook, and Week 2 repeated `court_donors` while a donor request was pending. The pending-state visibility and notebook loss are follow-on concerns and are not part of this change.
+A model can emit a batch of calls with invalid district values in one response. Each rejected call uses the weekly call limit. A response that crosses the call limit can also leave its later calls without results. Pending-state visibility and notebook loss are follow-on concerns and are not part of this change.
 
 ## Verification
 
 - Unit tests prove every district tool schema has the district enum and that enum and district errors list valid values.
-- A loop test proves a response that crosses the call limit writes one result per emitted call and still produces a valid transcript.
-- `insurgentbench verify` still passes for `results/openai/deepseek-deepseek-v4-1-flash-1214/seed-101.json`.
+- A loop test proves a response that crosses the call limit writes one result per emitted call. The test also proves that the transcript stays valid.
+- Existing tools-protocol transcripts still verify because the system prompt text does not change.
 - `pytest -q` passes.

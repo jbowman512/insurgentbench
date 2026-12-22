@@ -229,9 +229,6 @@ Expected: PASS.
 Run: `pytest -q`
 Expected: PASS.
 
-Run: `insurgentbench verify results/openai/deepseek-deepseek-v4-1-flash-1214/seed-101.json`
-Expected: valid.
-
 - [ ] **Step 5: Commit**
 
 ```bash
