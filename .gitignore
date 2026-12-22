@@ -1,0 +1,37 @@
+# Byte-compiled Python files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging artifacts
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local environment files
+.env
+.env.*
+
+# Generated site output
+site/dist/
+
+# Watcher UI build and dependencies
+ui/node_modules/
+ui/dist/
+
+# Watcher UI Playwright scratch and output
+ui/test-results/
+ui/playwright-report/
+ui/blob-report/
+
+# Local agent workspace
+.superpowers/

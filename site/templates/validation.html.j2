@@ -1,0 +1,49 @@
+{% extends "base.html.j2" %}
+{% block title %}Validation{% endblock %}
+{% block content %}
+<h1>Validation</h1>
+{% if baseline %}
+<p>Official seeds: {{ baseline.seeds|join(", ") }}. Coefficient scale: {{ baseline.scale }}.</p>
+<table>
+  <thead>
+    <tr>
+      <th>Policy</th>
+      <th>Seed</th>
+      <th>insurgents_remaining</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in baseline.rows %}
+    <tr>
+      <td>{{ row.policy }}</td>
+      <td>{{ row.seed }}</td>
+      <td>{{ row.kpi }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if baseline.sensitivity_rows %}
+<h2>Sensitivity result</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Scale</th>
+      <th>Policy</th>
+      <th>Median insurgents_remaining</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in baseline.sensitivity_rows %}
+    <tr>
+      <td>{{ row.scale }}</td>
+      <td>{{ row.policy }}</td>
+      <td>{{ row.median }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% else %}
+<p>No baseline results.</p>
+{% endif %}
+{% endblock %}

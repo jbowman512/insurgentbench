@@ -1,0 +1,55 @@
+{% extends "base.html.j2" %}
+{% block title %}Replay{% endblock %}
+{% block content %}
+<h1>Replay viewer</h1>
+<p>Select a run and step through it by week.</p>
+<label for="replay-run">Run:</label>
+<select id="replay-run">
+  {% for run in runs %}
+  <option value="{{ asset_prefix }}runs/{{ run.base }}.replay.json">{{ run.label }}</option>
+  {% endfor %}
+</select>
+<button type="button" id="replay-prev">Previous</button>
+<button type="button" id="replay-next">Next</button>
+<div id="replay-content">Select a run.</div>
+<script>
+(function () {
+  var select = document.getElementById("replay-run");
+  var content = document.getElementById("replay-content");
+  var data = null;
+  var index = 0;
+  function render() {
+    content.textContent = "";
+    if (!data || !data.weeks || !data.weeks.length) {
+      content.textContent = "No weekly data.";
+      return;
+    }
+    index = Math.max(0, Math.min(index, data.weeks.length - 1));
+    var week = data.weeks[index];
+    var heading = document.createElement("h2");
+    heading.textContent = "Week " + week.week;
+    content.appendChild(heading);
+    var pre = document.createElement("pre");
+    pre.textContent = JSON.stringify(week, null, 2);
+    content.appendChild(pre);
+  }
+  function load() {
+    if (!select || !select.value) {
+      return;
+    }
+    fetch(select.value)
+      .then(function (response) { return response.json(); })
+      .then(function (payload) { data = payload; index = 0; render(); })
+      .catch(function () { content.textContent = "Cannot load replay data."; });
+  }
+  if (select) {
+    select.addEventListener("change", load);
+    load();
+  }
+  var prev = document.getElementById("replay-prev");
+  var next = document.getElementById("replay-next");
+  if (prev) { prev.addEventListener("click", function () { index -= 1; render(); }); }
+  if (next) { next.addEventListener("click", function () { index += 1; render(); }); }
+})();
+</script>
+{% endblock %}

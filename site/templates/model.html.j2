@@ -1,0 +1,64 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ group.model }}{% endblock %}
+{% block content %}
+<h1>{{ group.model }}</h1>
+<p>Provider: {{ group.provider }}. Weight class: {{ group.weights }}. Source: {{ group.source }}. Median KPI: {{ group.median_kpi if group.median_kpi is not none else "-" }}.</p>
+{% if group.source == "community" %}<p class="community-label">community</p>{% endif %}
+<table>
+  <thead>
+    <tr>
+      <th>Seed</th>
+      <th>Status</th>
+      <th>KPI</th>
+      <th>% eliminated</th>
+      <th>Cost</th>
+      <th>Run</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in runs %}
+    <tr>
+      <td>{{ row.seed }}</td>
+      <td>{{ row.status }}</td>
+      <td>{{ row.insurgents_remaining if row.insurgents_remaining is not none else "-" }}</td>
+      <td>{{ row.percent_eliminated if row.percent_eliminated is not none else "-" }}</td>
+      <td>{{ row.cost_usd if row.cost_usd is not none else "unknown" }}</td>
+      <td><a href="../runs/{{ row.run_page }}">Run page</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% for row in runs %}
+<h2>Seed {{ row.seed }}</h2>
+{% if row.chart %}
+<svg class="chart" width="{{ row.chart.width }}" height="{{ row.chart.height }}" viewBox="0 0 {{ row.chart.width }} {{ row.chart.height }}" role="img" aria-label="Weekly chart">
+  <polyline fill="none" stroke="#1f5f99" stroke-width="2" points="{{ row.chart.insurgents_points }}"></polyline>
+  <polyline fill="none" stroke="#b23a48" stroke-width="2" points="{{ row.chart.deaths_points }}"></polyline>
+</svg>
+{% endif %}
+{% for snapshot in row.snapshots %}
+{% if snapshot.week in [0, 6, 12] %}
+<h3>Week {{ snapshot.week }} snapshot</h3>
+<table class="grid">
+  {% for grid_row in snapshot.districts|batch(3) %}
+  <tr>
+    {% for district in grid_row %}
+    <td><strong>{{ district.id }}</strong>: support {{ district.support }}, police {{ district.police }}</td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endfor %}
+{% if row.echo_log %}
+<h3>Echo log</h3>
+<ul>
+  {% for entry in row.echo_log %}
+  <li>Week {{ entry.week }}, day {{ entry.day }}: {{ entry.text }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p><a href="../runs/{{ row.transcript }}">Full transcript</a></p>
+{% endfor %}
+{% endblock %}

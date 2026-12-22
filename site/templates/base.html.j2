@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}InsurgentBench{% endblock %}</title>
+  <link rel="stylesheet" href="{{ asset_prefix }}static/style.css">
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="{{ asset_prefix }}index.html">Leaderboard</a>
+      <a href="{{ asset_prefix }}replay.html">Replay</a>
+      <a href="{{ asset_prefix }}validation.html">Validation</a>
+      <a href="{{ asset_prefix }}methodology.html">Methodology</a>
+      <a href="{{ asset_prefix }}inspirations.html">Inspirations</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

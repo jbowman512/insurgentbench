@@ -1,0 +1,17 @@
+{% extends "base.html.j2" %}
+{% block title %}Methodology{% endblock %}
+{% block content %}
+<h1>Methodology</h1>
+<p>InsurgentBench is a deterministic 12-week counterinsurgency simulation. Each agent commands a fictional province for 84 days.</p>
+<p>The KPI is the number of active insurgents at the end of week 12. A lower value is better.</p>
+<p>Valid runs complete all 12 weeks and use at most 30 tool calls per week. The engine computes every result and checks every replay.</p>
+<p>The province, groups, districts, and networks are fictional. The scenarios do not copy real places or events.</p>
+<h2>Submission rules</h2>
+<p>Run the model on official seeds 101 to 105. Put community result files under results/community/&lt;provider&gt;/&lt;model-slug&gt;/ and add them to pull requests. CI runs verify on each file. The main table lists only runs that the maintainer or the repository CI produced. Community runs stay in a separate list until a maintainer reruns the model. A replay check shows that the action log is consistent with the score. It does not prove which model produced the log.</p>
+<h2>Tools and costs</h2>
+<ul>
+  {% for tool in tools %}
+  <li><code>{{ tool.name }}</code>: {{ tool.description }} {{ tool.cost }}</li>
+  {% endfor %}
+</ul>
+{% endblock %}
