@@ -3,6 +3,20 @@ from dataclasses import dataclass, field
 from .config import Coeffs, STARTING_BUDGET, STARTING_PC, STARTING_STANDING
 
 
+def fresh_week_usage() -> dict:
+    return {
+        "isr_used": 0,
+        "strikes_used": 0,
+        "tool_calls": 0,
+        "tool_points_used": 0,
+        "brief_legislature_used": 0,
+        "press_embed_used": 0,
+        "information_operation_used": 0,
+        "offer_amnesty_used": 0,
+        "harsh_interrogation_by_district": {},
+    }
+
+
 @dataclass
 class Company:
     id: str
@@ -118,6 +132,7 @@ class Order:
     tool: str
     args: dict
     week: int
+    district_id: str | None = None
 
 
 @dataclass
@@ -176,9 +191,7 @@ class GameState:
     scheduled: list[ScheduledEffect] = field(default_factory=list)
     planned_attacks: list[PlannedAttack] = field(default_factory=list)
     order_queue: list[Order] = field(default_factory=list)
-    week_usage: dict = field(
-        default_factory=lambda: {"isr_used": 0, "strikes_used": 0, "tool_calls": 0}
-    )
+    week_usage: dict = field(default_factory=fresh_week_usage)
     last_patrols: dict[str, dict[str, int]] = field(default_factory=dict)
     stats: Stats = field(default_factory=Stats)
     echo_log: list[EchoEntry] = field(default_factory=list)

@@ -13,9 +13,36 @@ from .config import STARTING_COMPANIES, WEEKS
 from .dynamics import run_daily_dynamics
 from .events import fire_due_effects
 from .insurgent import resolve_attacks_due, run_comms_checks
-from .models import GameState
+from .models import GameState, fresh_week_usage
 from .orders import resolve_order_day
 from .state_ops import change_standing, observers_active
+
+_PRESS_EMBED_OPERATIONS = (
+    "deploy_patrol",
+    "cordon_and_search",
+    "night_raid",
+    "target_leader",
+    "air_strike",
+    "train_local_forces",
+)
+
+
+def _press_operation_district(state: GameState, order) -> str | None:
+    if order.tool == "target_leader":
+        cell = state.cells.get(order.args.get("cell_id"))
+        return cell.district_id if cell is not None else None
+    return order.args.get("district")
+
+
+def _press_operation_districts(state: GameState) -> set[str]:
+    districts = set()
+    for order in state.order_queue:
+        if order.tool not in _PRESS_EMBED_OPERATIONS:
+            continue
+        district_id = _press_operation_district(state, order)
+        if district_id is not None:
+            districts.add(district_id)
+    return districts
 
 
 def apply_company_attrition(state: GameState) -> None:
@@ -98,8 +125,13 @@ def finish_week(state: GameState) -> None:
     }
     apply_company_attrition(state)
     coeffs = state.coeffs
+    press_operation_districts = _press_operation_districts(state)
     for district in state.districts.values():
-        if district.press_embed and district.incident_week != state.week:
+        if (
+            district.press_embed
+            and district.incident_week != state.week
+            and district.id in press_operation_districts
+        ):
             change_standing(state, coeffs.press_embed_standing_gain, actor="press")
     if observers_active(state) and not any(
         district.incident_week == state.week for district in state.districts.values()
@@ -124,6 +156,6 @@ def finish_week(state: GameState) -> None:
         }
     )
     state.order_queue = []
-    state.week_usage = {"isr_used": 0, "strikes_used": 0, "tool_calls": 0}
+    state.week_usage = fresh_week_usage()
     for district in state.districts.values():
         district.press_embed = False

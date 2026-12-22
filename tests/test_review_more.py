@@ -65,6 +65,7 @@ def test_standing_is_average_of_attitudes_and_incident_doubles_with_press():
 def test_press_embed_and_observers_raise_standing_when_quiet():
     state = make_initial_state(101)
     state.districts["D1"].press_embed = True
+    submit_order(state, "deploy_patrol", {"district": "D1", "companies": 1, "posture": "presence"})
     engine = GameEngine(state)
     engine.end_week(notebook="")
     assert state.standing > 50.0

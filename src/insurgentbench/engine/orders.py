@@ -1,5 +1,11 @@
 from typing import Callable
 
+from .balance import (
+    BRIEF_LEGISLATURE_BASE_PC,
+    BRIEF_LEGISLATURE_FRIENDLY_DEATHS,
+    BRIEF_LEGISLATURE_LOW_PC,
+    BRIEF_LEGISLATURE_LOW_STANDING,
+)
 from .config import (
     CASH_FOR_WORK_COST,
     COMMS_TIERS,
@@ -461,7 +467,11 @@ def _handle_press_embed(state: GameState, order: Order) -> None:
 
 
 def _handle_brief_legislature(state: GameState, order: Order) -> None:
-    gain = 4 if state.standing < 30 or state.stats.friendly_deaths > 20 else 8
+    reduced = (
+        state.standing < BRIEF_LEGISLATURE_LOW_STANDING
+        or state.stats.friendly_deaths > BRIEF_LEGISLATURE_FRIENDLY_DEATHS
+    )
+    gain = BRIEF_LEGISLATURE_LOW_PC if reduced else BRIEF_LEGISLATURE_BASE_PC
     state.political_capital = min(100.0, state.political_capital + gain)
     state.legislature_briefed_weeks.append(state.week)
 
@@ -478,7 +488,6 @@ def _handle_request_surge(state: GameState, order: Order) -> None:
 
 
 def _handle_court_donors(state: GameState, order: Order) -> None:
-    state.court_donors_weeks.append(state.week)
     weeks = 2 + int(roll(state.seed, state.week, state.day, "donor_delay", "donors") * 2)
     schedule_effect(
         state,

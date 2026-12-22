@@ -190,8 +190,12 @@ class BatchLimitProvider:
                 tool_calls=[
                     ToolCall(
                         id=f"c{index}",
-                        name="brief_legislature",
-                        arguments={"focus": "progress"},
+                        name="deploy_patrol",
+                        arguments={
+                            "district": f"D{index}",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
                     )
                     for index in range(1, 5)
                 ],

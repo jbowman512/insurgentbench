@@ -1,6 +1,8 @@
 import pytest
 
 from insurgentbench.engine.balance import EXPECTED_LAG, TOOL_POINTS, tool_cap_text
+from insurgentbench.engine.models import fresh_week_usage
+from insurgentbench.engine.rules import finish_week
 from insurgentbench.engine.scenarios import DISTRICTS, make_initial_state
 from insurgentbench.engine.scoring import state_hash
 from insurgentbench.engine.tools import TOOL_NAMES, OrderError, submit_order, tool_schemas
@@ -182,3 +184,38 @@ def test_unknown_tool_and_unknown_cell_rejected():
         submit_order(s, "not_a_tool", {})
     with pytest.raises(OrderError, match="Unknown cell"):
         submit_order(s, "target_leader", {"cell_id": "C99"})
+
+
+def test_fresh_week_usage_defaults_and_reset():
+    s = make_initial_state(101)
+    assert s.week_usage == fresh_week_usage()
+    assert set(s.week_usage) == {
+        "isr_used",
+        "strikes_used",
+        "tool_calls",
+        "tool_points_used",
+        "brief_legislature_used",
+        "press_embed_used",
+        "information_operation_used",
+        "offer_amnesty_used",
+        "harsh_interrogation_by_district",
+    }
+    s.week_usage["brief_legislature_used"] = 1
+    s.week_usage["harsh_interrogation_by_district"]["D1"] = 1
+    finish_week(s)
+    assert s.week_usage == fresh_week_usage()
+    assert s.week_usage["harsh_interrogation_by_district"] == {}
+
+
+def test_order_records_named_and_target_leader_districts():
+    s = make_initial_state(101)
+    submit_order(s, "assign_isr", {"district": "D2"})
+    assert s.order_queue[-1].district_id == "D2"
+    assert s.order_queue[-1].args["district"] == "D2"
+    s.districts["D1"].intel = 0.8
+    cell = s.cells["C01"]
+    cell.district_id = "D1"
+    submit_order(s, "target_leader", {"cell_id": "C01"})
+    assert s.order_queue[-1].district_id == "D1"
+    cell.district_id = "D3"
+    assert s.order_queue[-1].district_id == "D1"
