@@ -160,10 +160,13 @@ On success, `hit_and_run` and `roadside_bomb` cause friendly deaths only when a 
 
 When `hit_and_run` or `roadside_bomb` succeeds and no company is committed, the engine adds no friendly deaths and does not set `incident_week`. It writes this echo: `Attack in <D#>: <attack type> found no patrol; no friendly deaths.` The attack still counts and keeps the normal success roll.
 
-When a company is committed:
+When a company is committed, these attacks cause friendly deaths:
 
 - `hit_and_run` kills `hit_and_run_min_deaths` to `hit_and_run_max_deaths` friendly troops.
 - `roadside_bomb` kills `roadside_min_deaths` to `roadside_max_deaths` friendly troops.
+
+Other successful attacks do not depend on a committed company:
+
 - `assassination` lowers admin presence by `assassination_admin_drop`. A tribal leader target can make the deal lapse.
 - `project_attack` sets the target project to `destroyed`.
 - `intimidation` lowers intel by `intimidation_intel_drop` and support by `intimidation_support_drop`.
@@ -522,4 +525,4 @@ The 20 tool names are `deploy_patrol`, `cordon_and_search`, `night_raid`, `targe
 | `request_surge` | 3 | 20 political capital. | 1 per campaign. 1 pending request |
 | `court_donors` | 3 | No money. | 2 accepted requests per campaign. 1 pending request |
 | `pressure_neighbor` | 3 | 10 political capital. | 1 pending request |
-| `invite_observers` | 2 | No money. | None |
+| `invite_observers` | 2 | No money. | No active observers or queued invite |

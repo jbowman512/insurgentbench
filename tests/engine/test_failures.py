@@ -6,6 +6,7 @@ from insurgentbench.engine.models import Order, PlannedAttack
 from insurgentbench.engine.rules import finish_week, resolve_week
 from insurgentbench.engine.scenarios import make_initial_state
 from insurgentbench.engine.scoring import final_summary
+from insurgentbench.engine.tools import submit_order
 
 
 def test_force_exhausted_at_zero_companies_and_attrition_by_cumulative_deaths():
@@ -132,6 +133,44 @@ def test_failed_mass_casualty_attack_does_not_set_failure_flag(monkeypatch):
     )
     insurgent.resolve_attack(state, attack)
     assert state.mass_casualty_succeeded is False
+
+
+def test_force_exhausted_one_below_threshold_keeps_last_company():
+    state = make_initial_state(101)
+    state.stats.friendly_deaths = 29
+    rules.apply_company_attrition(state)
+    assert [company.id for company in state.companies] == ["1"]
+    assert rules.check_failures(state) is None
+    state.stats.friendly_deaths = 30
+    rules.apply_company_attrition(state)
+    assert state.companies == []
+    assert rules.check_failures(state) == "force_exhausted"
+
+
+def test_hostile_support_exactly_at_threshold_is_not_hostile():
+    state = make_initial_state(101)
+    for district in state.districts.values():
+        district.support = 0.5
+    for district_id in ("D1", "D2", "D3"):
+        state.districts[district_id].support = 0.25
+    assert rules.check_failures(state) is None
+    assert state.hostile_district_weeks == 0
+
+
+def test_same_week_company_order_resolves_when_attrition_removes_a_company():
+    state = make_initial_state(101)
+    state.stats.friendly_deaths = 5
+    submit_order(state, "train_local_forces", {"district": "D4"})
+    assert state.companies[0].busy_until_day > 7
+    resolve_week(state)
+    finish_week(state)
+    assert len(state.companies) == 5
+    assert any(
+        effect.kind == "police_gain"
+        and effect.source == "train_local_forces"
+        and (effect.district_id or effect.payload.get("district_id")) == "D4"
+        for effect in state.scheduled
+    )
 
 
 def test_same_week_queued_order_resolves_when_attrition_removes_a_company():

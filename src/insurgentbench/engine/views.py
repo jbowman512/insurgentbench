@@ -246,6 +246,16 @@ def _world_lines(state: GameState) -> list[str]:
     return lines
 
 
+def _standing_text(value: float) -> str:
+    if value < FAILURE_STANDING_FLOOR:
+        for digits in (2, 4, 6, 8, 10, 12):
+            text = f"{value:.{digits}f}".rstrip("0").rstrip(".")
+            if float(text) < FAILURE_STANDING_FLOOR:
+                return text
+        return repr(value)
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
 def _failure_risk_lines(state: GameState) -> list[str]:
     budget_week = FAILURE_BUDGET_LAST_WEEK + 1
     budget_line = (
@@ -266,7 +276,7 @@ def _failure_risk_lines(state: GameState) -> list[str]:
     )
 
     standing_line = (
-        f"Standing: {round(state.standing, 1):g}. Failure if standing is below "
+        f"Standing: {_standing_text(state.standing)}. Failure if standing is below "
         f"{FAILURE_STANDING_FLOOR} at the end of {FAILURE_STANDING_WEEKS} weeks in a row."
     )
     if state.low_standing_weeks > 0:

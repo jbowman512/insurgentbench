@@ -18,6 +18,29 @@ LOCKED_POINTS = {
 }
 
 
+LOCKED_CAPS = {
+    "assign_isr": "2 per week",
+    "air_strike": "1 per week",
+    "brief_legislature": "1 per week",
+    "press_embed": "1 district per week for the province",
+    "information_operation": "2 per week for the province; 1 pending per district",
+    "offer_amnesty": "3 per week; 1 pending per district",
+    "harsh_interrogation": "1 per district per week",
+    "court_donors": "2 accepted requests per campaign; 1 pending request",
+    "cerp_grant": "1 active project per district across cerp_grant and prt_project",
+    "prt_project": "1 active project per district across cerp_grant and prt_project",
+    "train_local_forces": "1 pending police gain per district",
+    "request_surge": "1 per campaign; 1 pending request",
+    "pressure_neighbor": "1 pending request",
+}
+
+
+def test_locked_cap_text_table():
+    assert set(LOCKED_CAPS) <= set(TOOL_POINTS)
+    for name in TOOL_POINTS:
+        assert tool_cap_text(name) == LOCKED_CAPS.get(name, "none")
+
+
 def test_locked_point_table_and_tool_schemas():
     assert TOOL_POINTS == LOCKED_POINTS
     for schema in tool_schemas():

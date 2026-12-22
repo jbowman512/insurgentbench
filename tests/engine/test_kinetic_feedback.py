@@ -297,6 +297,55 @@ def test_target_leader_commits_submission_district_after_cell_moves():
     assert company_committed(state, "D2") is False
 
 
+def test_target_leader_moved_cell_commits_submission_district_for_attack(
+    monkeypatch,
+):
+    state = make_initial_state(101)
+    state.districts["D1"].intel = 0.8
+    state.cells["C01"].district_id = "D1"
+    submit_order(state, "target_leader", {"cell_id": "C01"})
+    state.cells["C01"].district_id = "D2"
+    monkeypatch.setattr(insurgent, "check", lambda *a, **k: True)
+    resolve_attack(
+        state,
+        PlannedAttack(
+            day=state.day,
+            cell_id="C01",
+            network_id=state.cells["C01"].network_id,
+            district_id="D1",
+            attack_type="hit_and_run",
+            target_kind="patrol",
+        ),
+    )
+    assert state.stats.friendly_deaths >= 1
+    assert state.districts["D1"].incident_week == state.week
+    assert "Attack in D1: hit and run succeeded." in _echo_texts(state)
+
+    state2 = make_initial_state(101)
+    state2.districts["D1"].intel = 0.8
+    state2.cells["C01"].district_id = "D1"
+    submit_order(state2, "target_leader", {"cell_id": "C01"})
+    state2.cells["C01"].district_id = "D2"
+    before_friendly = state2.stats.friendly_deaths
+    resolve_attack(
+        state2,
+        PlannedAttack(
+            day=state2.day,
+            cell_id="C01",
+            network_id=state2.cells["C01"].network_id,
+            district_id="D2",
+            attack_type="hit_and_run",
+            target_kind="patrol",
+        ),
+    )
+    assert state2.stats.friendly_deaths == before_friendly
+    assert state2.districts["D2"].incident_week == -1
+    assert (
+        "Attack in D2: hit and run found no patrol; no friendly deaths."
+        in _echo_texts(state2)
+    )
+
+
 def test_air_strike_and_assign_isr_do_not_commit():
     state = make_initial_state(101)
     state.districts["D1"].intel = 0.8

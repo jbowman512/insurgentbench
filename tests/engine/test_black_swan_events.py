@@ -1,6 +1,6 @@
 import pytest
 
-from insurgentbench.engine import rules
+from insurgentbench.engine import black_swan, rules
 from insurgentbench.engine.engine import GameEngine
 from insurgentbench.engine.black_swan import (
     CARD_METADATA,
@@ -403,16 +403,32 @@ def test_vbied_attack_deaths_attrition_and_seeded_cell_bonus():
     assert len(state.companies) == 5
 
 
-def test_vbied_attack_with_no_eligible_cell_gives_harm_with_no_bonus():
+def test_vbied_attack_with_no_eligible_district_is_no_effect():
     state = _state_with_card("vbied_attack")
     for cell in state.cells.values():
         cell.mode = "dark"
     event = _fire_event(state, "vbied_attack")
-    assert event.outcome == "harm_fired"
+    assert event.outcome == "no_effect"
     assert event.target_district is None
+    assert state.stats.friendly_deaths == 0
+    assert event.bonus_kind is None and event.bonus_target is None and event.bonus_amount is None
+    assert _echo_has(state, "vbied_attack", "no_effect")
+    assert not _echo_has(state, "harm_fired")
+    assert not _echo_has(state, "enemy bonus")
+    assert state.failed is False
+    assert rules.check_failures(state) is None
+
+
+def test_vbied_attack_target_without_cell_selection_has_harm_and_no_bonus(monkeypatch):
+    state = _state_with_card("vbied_attack")
+    _only_non_dark_cell(state, "D4")
+    monkeypatch.setattr(black_swan, "_pick_roll", lambda *args, **kwargs: None)
+    event = _fire_event(state, "vbied_attack")
+    assert event.outcome == "harm_fired"
+    assert event.target_district == "D4"
     assert state.stats.friendly_deaths == 3
     assert event.bonus_kind is None and event.bonus_target is None and event.bonus_amount is None
-    assert _echo_has(state, "vbied_attack", "harm_fired")
+    assert _echo_has(state, "vbied_attack", "harm_fired", "D4")
     assert not _echo_has(state, "enemy bonus")
 
 

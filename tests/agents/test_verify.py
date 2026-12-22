@@ -248,6 +248,40 @@ def test_verify_accepts_failed_run_and_rejects_summary_tamper(tmp_path):
     assert verify_run(path) == (False, "black swan events mismatch")
 
 
+def test_verify_rejects_fabricated_entries_after_failed_run(tmp_path):
+    run_episode(
+        101, TextOnlyProvider(), RunSettings(provider="fake", model="m"), tmp_path
+    )
+    path = tmp_path / "seed-101.json"
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = [
+        json.loads(line)
+        for line in transcript.read_text().splitlines()
+        if line.strip()
+    ]
+    assert entries[-1]["type"] == "run_end"
+    assert verify_run(path) == (True, "ok")
+    run_end_index = len(entries) - 1
+    fabricated_entries = (
+        {"type": "week_start", "week": 2, "day": 8},
+        {
+            "type": "message",
+            "role": "assistant",
+            "content": "Fabricated.",
+            "tool_calls": [],
+            "usage": USAGE,
+            "stop_reason": "stop",
+        },
+    )
+    for fabricated in fabricated_entries:
+        tampered = entries[:run_end_index] + [fabricated] + entries[run_end_index:]
+        transcript.write_text(
+            "\n".join(json.dumps(entry) for entry in tampered) + "\n"
+        )
+        ok, reason = verify_run(path)
+        assert not ok and "run finished" in reason
+
+
 class LimitThenLaterProvider:
     def __init__(self):
         self.calls = 0

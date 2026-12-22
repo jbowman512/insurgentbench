@@ -14,6 +14,7 @@ from insurgentbench.agents.providers import (
     ProviderError,
     ProviderResponse,
 )
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
 from insurgentbench.engine.black_swan import black_swan_summary
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 from insurgentbench.engine.tools import tool_schemas
@@ -28,7 +29,7 @@ class RunSettings:
     weights: str = "unknown"
     max_tokens: int = 32000
     temperature: float = 0.0
-    max_tool_calls_per_week: int = 30
+    max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS
     max_wall_seconds: float = 3600.0
     coeff_scale: float = 1.0
     price_overrides: dict | None = None
@@ -52,7 +53,9 @@ def run_episode(
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    max_calls = max(1, min(30, int(settings.max_tool_calls_per_week)))
+    max_calls = max(
+        1, min(DEFAULT_WEEKLY_POINTS, int(settings.max_tool_calls_per_week))
+    )
     engine = GameEngine.start(
         seed, settings.coeff_scale, max_tool_calls_per_week=max_calls
     )

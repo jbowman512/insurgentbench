@@ -1,5 +1,6 @@
 import pytest
 
+from insurgentbench.engine import events
 from insurgentbench.engine.orders import resolve_order_day
 from insurgentbench.engine.rules import finish_week
 from insurgentbench.engine.scenarios import make_initial_state
@@ -187,6 +188,72 @@ def test_court_donors_campaign_cap():
     with pytest.raises(OrderError, match="Two donor requests are allowed per campaign"):
         submit_order(state, "court_donors", {})
     assert state.court_donors_weeks == [1, 2]
+
+
+def test_pressure_neighbor_same_response_duplicate_rejected():
+    state = make_initial_state(101)
+    submit_order(state, "pressure_neighbor", {})
+    with pytest.raises(OrderError, match="Neighbor pressure is already pending."):
+        submit_order(state, "pressure_neighbor", {})
+    assert len(state.order_queue) == 1
+    assert state.political_capital == 40
+
+    pending = make_initial_state(101)
+    schedule_effect(pending, 15, "pressure_neighbor", "neighbor_pressure")
+    with pytest.raises(OrderError, match="Neighbor pressure is already pending."):
+        submit_order(pending, "pressure_neighbor", {})
+
+
+def test_request_surge_same_response_duplicate_rejected():
+    state = make_initial_state(101)
+    submit_order(state, "request_surge", {"companies": 2})
+    with pytest.raises(OrderError, match="A surge request is already pending."):
+        submit_order(state, "request_surge", {"companies": 2})
+    assert len(state.order_queue) == 1
+    assert state.political_capital == 30
+
+
+def test_request_surge_cannot_retry_after_standing_rejection():
+    state = make_initial_state(101)
+    state.political_capital = 100
+    submit_order(state, "request_surge", {"companies": 3})
+    order = state.order_queue.pop()
+    resolve_order_day(state, order, 1)
+    approval = next(
+        effect for effect in state.scheduled if effect.kind == "surge_approval"
+    )
+    state.scheduled = [approval]
+    state.day = approval.due_day
+    state.week = (approval.due_day - 1) // 7 + 1
+    state.standing = 49.0
+    events.fire_due_effects(state, approval.due_day)
+    assert approval.status == "fired"
+    assert not any(effect.kind == "surge_arrival" for effect in state.scheduled)
+    state.order_queue = []
+    with pytest.raises(OrderError, match="One surge request is allowed per campaign."):
+        submit_order(state, "request_surge", {"companies": 3})
+    assert state.political_capital == 80
+
+
+def test_request_surge_keeps_failed_review_arrived_and_pending_guards():
+    state = make_initial_state(101)
+    state.review_failed = True
+    with pytest.raises(OrderError, match="The budget review failed."):
+        submit_order(state, "request_surge", {"companies": 2})
+    state.review_failed = False
+    state.surge_companies_arrived = 2
+    with pytest.raises(OrderError, match="A surge has already arrived."):
+        submit_order(state, "request_surge", {"companies": 2})
+    state.surge_companies_arrived = 0
+    schedule_effect(
+        state,
+        15,
+        "request_surge",
+        "surge_approval",
+        payload={"companies": 2},
+    )
+    with pytest.raises(OrderError, match="A surge request is already pending."):
+        submit_order(state, "request_surge", {"companies": 2})
 
 
 def test_press_embed_province_cap_and_per_district_check():

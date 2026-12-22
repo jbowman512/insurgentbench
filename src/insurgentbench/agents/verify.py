@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from insurgentbench.agents.prompts import prompt_hash
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 
 _LIMIT_ERROR = {"ok": False, "error": "tool_call_limit"}
@@ -47,8 +48,8 @@ def _validate_settings(summary: dict) -> tuple[dict | None, str | None]:
     coeff_scale = settings.get("coeff_scale", summary.get("coeff_scale", 1.0))
     if type(coeff_scale) not in (int, float) or not math.isfinite(coeff_scale):
         return None, "invalid summary fields"
-    max_calls = settings.get("max_tool_calls_per_week", 30)
-    if type(max_calls) is not int or not 1 <= max_calls <= 30:
+    max_calls = settings.get("max_tool_calls_per_week", DEFAULT_WEEKLY_POINTS)
+    if type(max_calls) is not int or not 1 <= max_calls <= DEFAULT_WEEKLY_POINTS:
         return None, "invalid summary fields"
     return {
         "seed": seed,
@@ -132,6 +133,8 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
         if run_end_seen:
             return False, f"unexpected entry after run_end at line {line_no}"
         kind = entry.get("type")
+        if engine.finished and kind in ("week_start", "message"):
+            return False, f"unexpected entry after run finished at line {line_no}"
         if kind == "run_start":
             if run_start is not None:
                 return False, f"invalid transcript at line {line_no}"

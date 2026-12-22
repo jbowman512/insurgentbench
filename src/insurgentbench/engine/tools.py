@@ -555,8 +555,16 @@ def _handle_request_surge(state: GameState, args: dict) -> None:
         raise OrderError("The budget review failed.")
     if state.surge_companies_arrived > 0:
         raise OrderError("A surge has already arrived.")
-    if _pending_effect(state, ("surge_approval", "surge_arrival")):
+    if _pending_effect(state, ("surge_approval", "surge_arrival")) or _queued(
+        state, "request_surge"
+    ):
         raise OrderError("A surge request is already pending.")
+    if any(
+        effect.kind in ("surge_approval", "surge_arrival")
+        and effect.source == "request_surge"
+        for effect in state.scheduled
+    ):
+        raise OrderError("One surge request is allowed per campaign.")
     if state.political_capital < SURGE_PC:
         raise OrderError("Not enough political capital.")
     state.political_capital -= SURGE_PC
@@ -571,7 +579,9 @@ def _handle_court_donors(state: GameState, args: dict) -> None:
 
 
 def _handle_pressure_neighbor(state: GameState, args: dict) -> None:
-    if _pending_effect(state, ("neighbor_pressure",)):
+    if _pending_effect(state, ("neighbor_pressure",)) or _queued(
+        state, "pressure_neighbor"
+    ):
         raise OrderError("Neighbor pressure is already pending.")
     if state.political_capital < PRESSURE_NEIGHBOR_PC:
         raise OrderError("Not enough political capital.")

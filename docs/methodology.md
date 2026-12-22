@@ -27,10 +27,12 @@ The engine enforces these limits on calls and on the current week order queue:
 - `build_checkpoint`: 1 existing or queued checkpoint and 1 wall per district.
 - `offer_amnesty`: 3 per week for the province. Reject a new offer in a district while another amnesty pulse is pending or queued there.
 - `train_local_forces`: reject a new order in a district while a police gain is pending or queued there.
+- `tribal_engagement`: reject a new order in a district while a deal is in progress or queued there.
 - `harsh_interrogation`: 1 per district per week.
 - `court_donors`: 2 accepted requests per campaign. A rejected duplicate call does not count.
 - `request_surge`: 1 per campaign and 1 pending request.
 - `pressure_neighbor`: 1 pending request.
+- `invite_observers`: reject a new invite while observers are present or an invite is queued.
 
 Validation checks both the state and the current week order queue. Two calls for the same district in one response cannot bypass a pending limit or an active-project check.
 

@@ -374,9 +374,12 @@ def _resolve_event(state: GameState, event: BlackSwanEvent) -> None:
     if card_id == "vbied_attack":
         target = _select_target(state, card_id)
         event.target_district = target
+        if target is None:
+            _finish_event(state, event, "no_effect")
+            return
         add_friendly_deaths(state, 3)
         _finish_event(state, event, "harm_fired")
-        cells = non_dark_cells(state, target) if target is not None else []
+        cells = non_dark_cells(state, target)
         cell = _pick_roll(state, cells, "black_swan_cell", card_id)
         if cell is not None:
             cell.strength += 2

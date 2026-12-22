@@ -14,6 +14,7 @@ from insurgentbench.agents.providers import (
 from insurgentbench.agents.run_config import load_run_config
 from insurgentbench.agents.verify import verify_run
 from insurgentbench.baselines.policies import run_all
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
 from insurgentbench.engine.config import OFFICIAL_SEEDS
 
 _DEFAULT_BASE_URL = {
@@ -136,7 +137,10 @@ def _command_run(args) -> int:
         max_tokens=_pick(args.max_tokens, config, "max_tokens", 32000),
         temperature=_pick(args.temperature, config, "temperature", 0.0),
         max_tool_calls_per_week=_pick(
-            args.max_tool_calls_per_week, config, "max_tool_calls_per_week", 30
+            args.max_tool_calls_per_week,
+            config,
+            "max_tool_calls_per_week",
+            DEFAULT_WEEKLY_POINTS,
         ),
         max_wall_seconds=_pick(
             args.max_wall_seconds, config, "max_wall_seconds", 3600.0

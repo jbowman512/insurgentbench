@@ -132,15 +132,6 @@ def aid_only(state: GameState) -> list[tuple[str, dict]]:
                 )
             )
             budget -= SEEDS_TOOLS_COST
-    if (
-        low
-        and not orders
-        and not _has_active_project(low[0])
-        and not _has_completed_project(low[0])
-        and budget >= PRT_COSTS["school"]
-    ):
-        orders.append(("prt_project", {"district": low[0]["id"], "kind": "school"}))
-        budget -= PRT_COSTS["school"]
     themes = ["development", "security", "enemy_atrocities"]
     info_count = 0
     for index, district in enumerate(low):

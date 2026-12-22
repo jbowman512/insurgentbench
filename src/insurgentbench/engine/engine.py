@@ -1,5 +1,5 @@
 from . import rules, scoring, views
-from .balance import TOOL_POINTS
+from .balance import DEFAULT_WEEKLY_POINTS, TOOL_POINTS
 from .config import Coeffs
 from .insurgent import plan_insurgency
 from .models import GameState
@@ -13,16 +13,22 @@ class ToolCallLimitError(RuntimeError):
 
 
 class GameEngine:
-    def __init__(self, state: GameState, max_tool_calls_per_week: int = 30):
+    def __init__(
+        self,
+        state: GameState,
+        max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS,
+    ):
         self.state = state
-        self.max_tool_calls_per_week = max(1, min(30, int(max_tool_calls_per_week)))
+        self.max_tool_calls_per_week = max(
+            1, min(DEFAULT_WEEKLY_POINTS, int(max_tool_calls_per_week))
+        )
 
     @classmethod
     def start(
         cls,
         seed: int,
         coeff_scale: float = 1.0,
-        max_tool_calls_per_week: int = 30,
+        max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS,
     ) -> "GameEngine":
         coeffs = Coeffs().scaled(coeff_scale)
         state = make_initial_state(seed, coeffs)

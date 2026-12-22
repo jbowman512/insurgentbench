@@ -194,6 +194,14 @@ def test_failure_risk_has_seven_stable_lines_and_budget_warning():
     assert "Failure risk:" in render_briefing_text(build_briefing(state))
 
 
+def test_failure_risk_standing_does_not_round_below_floor_up_to_floor():
+    state = make_initial_state(101)
+    state.standing = 24.96
+    risk = build_briefing(state)["failure_risk"]
+    assert "Standing: 24.96." in risk[2]
+    assert "Standing: 25." not in risk[2]
+
+
 def test_failure_risk_has_no_budget_warning_on_final_week():
     state = make_initial_state(101)
     state.week = 12

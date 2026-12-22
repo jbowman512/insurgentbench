@@ -2,6 +2,8 @@ import json
 import math
 from pathlib import Path
 
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
+
 _KEYS = {
     "provider",
     "model",
@@ -108,7 +110,10 @@ def load_run_config(path: Path) -> dict:
             value = data[key]
             if type(value) is not int or value < 1:
                 raise ValueError(f"Invalid config value: {key}.")
-    if "max_tool_calls_per_week" in data and data["max_tool_calls_per_week"] > 30:
+    if (
+        "max_tool_calls_per_week" in data
+        and data["max_tool_calls_per_week"] > DEFAULT_WEEKLY_POINTS
+    ):
         raise ValueError("Invalid config value: max_tool_calls_per_week.")
     for key in ("temperature", "max_wall_seconds", "coeff_scale", "timeout"):
         if key in data:

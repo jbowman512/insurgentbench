@@ -139,7 +139,7 @@ InsurgentBench has 20 tools. Each tool returns a queued order and an `expected_l
 | `assign_isr` | No money cost. | 1 | 2 per week |
 | `build_checkpoint` | $10,000 for a checkpoint. $40,000 for a wall. | 2 | 1 checkpoint and 1 wall per district |
 | `harsh_interrogation` | No money cost. Needs a detainee in the district. | 2 | 1 per district per week |
-| `tribal_engagement` | $20,000 now and $10,000 every 2 weeks. | 3 | None |
+| `tribal_engagement` | $20,000 now and $10,000 every 2 weeks. | 3 | One active deal per district |
 | `cerp_grant` | $10,000 to $25,000. | 2 | 1 active project per district across `cerp_grant` and `prt_project` |
 | `prt_project` | $50,000 to $150,000. | 3 | 1 active project per district across `cerp_grant` and `prt_project` |
 | `train_local_forces` | No money cost. Uses 1 company for 2 weeks. | 3 | 1 pending police gain per district |
@@ -150,7 +150,7 @@ InsurgentBench has 20 tools. Each tool returns a queued order and an `expected_l
 | `request_surge` | 20 political capital. | 3 | 1 per campaign. 1 pending request |
 | `court_donors` | No money cost. | 3 | 2 accepted requests per campaign. 1 pending request |
 | `pressure_neighbor` | 10 political capital. | 3 | 1 pending request |
-| `invite_observers` | No money cost. | 2 | None |
+| `invite_observers` | No money cost. | 2 | No active observers or queued invite |
 
 ## Repository layout
 
