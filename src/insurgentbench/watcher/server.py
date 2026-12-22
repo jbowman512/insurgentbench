@@ -15,6 +15,21 @@ from .runs import (
 from .stream import format_sse, stream_events
 
 RUN_ROUTE = re.compile(r"^/api/runs/([^/]+)(/stream)?$")
+CHUNK_SIZE = 64 * 1024
+CHARSET_TYPES = {
+    "application/javascript",
+    "application/json",
+    "image/svg+xml",
+    "text/javascript",
+}
+
+
+def _content_type(path: Path) -> str:
+    content_type, _ = mimetypes.guess_type(path.name)
+    content_type = content_type or "application/octet-stream"
+    if content_type.startswith("text/") or content_type in CHARSET_TYPES:
+        return f"{content_type}; charset=utf-8"
+    return content_type
 
 
 class WatcherServer(ThreadingHTTPServer):
@@ -87,15 +102,22 @@ class WatcherHandler(BaseHTTPRequestHandler):
             if not target.is_file():
                 self._send_json(404, {"error": "not found"})
                 return
-        content_type, _ = mimetypes.guess_type(target.name)
-        body = target.read_bytes()
+        length = target.stat().st_size
         self.send_response(200)
-        self.send_header("Content-Type", content_type or "application/octet-stream")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Type", _content_type(target))
+        self.send_header("Content-Length", str(length))
         self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(body)
         self.close_connection = True
+        try:
+            with target.open("rb") as handle:
+                while True:
+                    chunk = handle.read(CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            return
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -123,6 +145,9 @@ class WatcherHandler(BaseHTTPRequestHandler):
                 self._serve_stream(record)
             else:
                 self._send_json(200, load_run_detail(record))
+            return
+        if path == "/api" or path.startswith("/api/"):
+            self._send_json(404, {"error": "not found"})
             return
         self._serve_static(path)
 

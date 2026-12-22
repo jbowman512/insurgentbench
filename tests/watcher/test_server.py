@@ -74,6 +74,10 @@ def test_api_runs_detail_and_errors(server):
     assert detail["summary"]["status"] == "valid"
     assert request(server, "GET", "/api/runs/bad%20id")[0] == 400
     assert request(server, "GET", "/api/runs/missing")[0] == 404
+    status, headers, body = request(server, "GET", "/api/unknown")
+    assert status == 404
+    assert headers["Content-Type"].startswith("application/json")
+    assert json.loads(body) == {"error": "not found"}
     for method in ("POST", "PUT", "DELETE", "PATCH"):
         status, headers, body = request(server, method, "/api/runs")
         assert status == 405
@@ -114,14 +118,26 @@ def test_static_files_and_path_safety(server):
     status, headers, body = request(server, "GET", "/")
     assert status == 200 and b"watcher" in body
     assert headers["Content-Type"].startswith("text/html")
-    status, _, body = request(server, "GET", "/assets/app.js")
+    assert "charset=utf-8" in headers["Content-Type"].lower()
+    status, headers, body = request(server, "GET", "/assets/app.js")
     assert status == 200 and b"console.log" in body
+    assert "charset=utf-8" in headers["Content-Type"].lower()
     status, _, body = request(server, "GET", "/some/client/path")
     assert status == 200 and b"watcher" in body
     status, _, body = request(server, "GET", "/assets/%2e%2e/secret.txt")
     assert status == 404 and b"TOP SECRET" not in body
     status, _, body = request(server, "GET", "/api/runs/..%2Fsecret.txt")
     assert status in (400, 404) and b"TOP SECRET" not in body
+
+
+def test_static_large_file_contents_and_length(server, tmp_path):
+    payload = bytes(range(256)) * 2048
+    (tmp_path / "ui_dist" / "assets" / "large.bin").write_bytes(payload)
+    status, headers, body = request(server, "GET", "/assets/large.bin")
+    assert status == 200
+    assert headers["Content-Type"] == "application/octet-stream"
+    assert int(headers["Content-Length"]) == len(payload)
+    assert body == payload
 
 
 def test_api_invalid_run_paths_never_serve_static(server):
