@@ -78,6 +78,27 @@ Type `help`, `brief`, `orders`, or `end`. Type a tool call as `tool_name key=val
 deploy_patrol district=D1 companies=2 posture=protect
 ```
 
+## Watch a run
+
+The watcher UI shows a run while the model is active. It is an observer view and does not accept orders.
+
+Build the UI once from the repository root:
+
+```bash
+cd ui
+npm install
+npm run build
+cd ..
+```
+
+Start a run with `insurgentbench run`. Then start the watcher:
+
+```bash
+insurgentbench ui --results results --ui-dist ui/dist --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/` in a browser.
+
 ## Submit a result
 
 Fork the repository and add your result files under `results/community/<provider>/<model-slug>/`. Run `insurgentbench verify` on each `.json` summary file. Commit the summary file and the matching `.jsonl` transcript. Open a pull request. The main table lists only maintainer or CI runs. Community runs get a community label until a maintainer reruns the model.
