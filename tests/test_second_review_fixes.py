@@ -272,10 +272,10 @@ def test_prompt_uses_configured_tool_call_limit():
     from insurgentbench.agents.prompts import prompt_hash, system_prompt, weekly_messages
 
     text = system_prompt("tools", max_tool_calls=5)
-    assert "5 tool calls" in text and "30 tool calls" not in text
+    assert "5 action points" in text and "30 action points" not in text
     state = make_initial_state(101)
     messages = weekly_messages(state, "tools", max_tool_calls=5)
-    assert "5 tool calls" in messages[0]["content"]
+    assert "5 action points" in messages[0]["content"]
     assert prompt_hash("tools", 5) != prompt_hash("tools", 30)
 
 
