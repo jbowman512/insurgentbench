@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+@theme {
+  --color-ops-bg: #10140f;
+  --color-ops-panel: #181e16;
+  --color-ops-panel-2: #1d251b;
+  --color-ops-deep: #0f130e;
+  --color-ops-line: #313d2c;
+  --color-ops-line-2: #242e21;
+  --color-ops-text: #e2e7d9;
+  --color-ops-dim: #8b9780;
+  --color-ops-amber: #e7b65a;
+  --color-ops-red: #e0665b;
+  --color-ops-green: #8bbf6a;
+  --color-ops-amber-bg: #231d10;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-ops-bg);
+  color: var(--color-ops-text);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ops-amber);
+  outline-offset: 2px;
+}
