@@ -1,0 +1,142 @@
+import json
+import mimetypes
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+from .runs import (
+    RunRecord,
+    discover_runs,
+    find_run,
+    is_valid_run_id,
+    load_run_detail,
+)
+from .stream import format_sse, stream_events
+
+RUN_ROUTE = re.compile(r"^/api/runs/([^/]+)(/stream)?$")
+
+
+class WatcherServer(ThreadingHTTPServer):
+    results_dir: Path
+    ui_dist: Path
+    stream_options: dict | None
+
+
+class WatcherHandler(BaseHTTPRequestHandler):
+    def _send_json(self, status: int, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+        self.close_connection = True
+
+    def _send_method_not_allowed(self) -> None:
+        self._send_json(405, {"error": "method not allowed"})
+
+    def _serve_stream(self, record: RunRecord) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Accel-Buffering", "no")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        options = self.server.stream_options or {}
+        try:
+            self.wfile.write(format_sse("run", record.descriptor).encode("utf-8"))
+            self.wfile.flush()
+            for event, data in stream_events(record, **options):
+                self.wfile.write(format_sse(event, data).encode("utf-8"))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+    def _serve_static(self, path: str) -> None:
+        ui_dist = self.server.ui_dist.resolve()
+        relative = path.lstrip("/")
+        if ".." in relative.split("/"):
+            self._send_json(404, {"error": "not found"})
+            return
+        try:
+            candidate = (ui_dist / relative).resolve()
+        except (OSError, ValueError):
+            self._send_json(404, {"error": "not found"})
+            return
+        if not candidate.is_relative_to(ui_dist):
+            self._send_json(404, {"error": "not found"})
+            return
+        if candidate.is_file():
+            target = candidate
+        else:
+            target = ui_dist / "index.html"
+            if not target.is_file():
+                self._send_json(404, {"error": "not found"})
+                return
+        content_type, _ = mimetypes.guess_type(target.name)
+        body = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+        self.close_connection = True
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if path == "/api/runs":
+            records = discover_runs(self.server.results_dir)
+            self._send_json(
+                200, {"runs": [record.descriptor for record in records]}
+            )
+            return
+        if path.startswith("/api/runs/"):
+            match = RUN_ROUTE.fullmatch(path)
+            if match is None:
+                self._send_json(400, {"error": "invalid run id"})
+                return
+            run_id = match.group(1)
+            if not is_valid_run_id(run_id):
+                self._send_json(400, {"error": "invalid run id"})
+                return
+            record = find_run(self.server.results_dir, run_id)
+            if record is None:
+                self._send_json(404, {"error": "unknown run"})
+                return
+            if match.group(2):
+                self._serve_stream(record)
+            else:
+                self._send_json(200, load_run_detail(record))
+            return
+        self._serve_static(path)
+
+    def do_POST(self) -> None:
+        self._send_method_not_allowed()
+
+    def do_PUT(self) -> None:
+        self._send_method_not_allowed()
+
+    def do_DELETE(self) -> None:
+        self._send_method_not_allowed()
+
+    def do_PATCH(self) -> None:
+        self._send_method_not_allowed()
+
+
+def create_server(
+    results_dir: Path,
+    ui_dist: Path,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    stream_options: dict | None = None,
+) -> ThreadingHTTPServer:
+    server = WatcherServer((host, port), WatcherHandler)
+    server.results_dir = Path(results_dir)
+    server.ui_dist = Path(ui_dist)
+    server.stream_options = stream_options
+    return server

@@ -206,6 +206,27 @@ def _command_build_site(args) -> int:
     return 0
 
 
+def _command_ui(args) -> int:
+    ui_dist = Path(args.ui_dist)
+    if not (ui_dist / "index.html").is_file():
+        print(
+            f"UI build not found at {ui_dist}. Run npm run build in ui/.",
+            file=sys.stderr,
+        )
+        return 2
+    from insurgentbench.watcher.server import create_server
+
+    server = create_server(Path(args.results), ui_dist, args.host, args.port)
+    print(f"Watcher UI: http://{args.host}:{server.server_address[1]}/")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def _command_baseline(args) -> int:
     seeds = args.seeds
     results = run_all(seeds=tuple(seeds))
@@ -274,6 +295,13 @@ def _build_parser() -> argparse.ArgumentParser:
     site_parser.add_argument("--out", default="site/dist")
     site_parser.add_argument("--site", default="site")
     site_parser.set_defaults(func=_command_build_site)
+
+    ui_parser = subparsers.add_parser("ui", help="Serve the read-only watcher UI.")
+    ui_parser.add_argument("--results", default="results")
+    ui_parser.add_argument("--ui-dist", default="ui/dist")
+    ui_parser.add_argument("--host", default="127.0.0.1")
+    ui_parser.add_argument("--port", type=int, default=8765)
+    ui_parser.set_defaults(func=_command_ui)
 
     return parser
 
