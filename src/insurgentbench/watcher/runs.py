@@ -3,6 +3,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..engine.scenarios import DISTRICTS
+
 SAFE_COMPONENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 RUN_ID_RE = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._-]*(__[A-Za-z0-9][A-Za-z0-9._-]*)*$"
@@ -140,3 +142,156 @@ def find_run(results_dir: Path, run_id: str) -> RunRecord | None:
         if record.descriptor["id"] == run_id:
             return record
     return None
+
+
+def _fallback_value(value, fallback):
+    return value if value is not None else fallback
+
+
+def _latest_history_row(summary: dict) -> dict | None:
+    history = summary.get("history")
+    if not isinstance(history, list) or not history:
+        return None
+    row = history[-1]
+    return row if isinstance(row, dict) else None
+
+
+def _old_run_state(summary: dict, entries: list[dict]) -> dict | None:
+    snapshots = summary.get("snapshots")
+    if not isinstance(snapshots, list) or not snapshots:
+        return None
+    snapshot = snapshots[-1]
+    if not isinstance(snapshot, dict):
+        return None
+
+    week = snapshot.get("week")
+    if type(week) is not int:
+        week = 0
+    day = week * 7
+
+    snapshot_districts = snapshot.get("districts")
+    districts_by_id: dict[str, dict] = {}
+    if isinstance(snapshot_districts, list):
+        for item in snapshot_districts:
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                districts_by_id[item["id"]] = item
+
+    districts = []
+    for definition in DISTRICTS:
+        source = districts_by_id.get(definition["id"], {})
+        districts.append(
+            {
+                "id": definition["id"],
+                "name": definition["name"],
+                "terrain": definition["terrain"],
+                "majority_group": definition["majority_group"],
+                "population": definition["population"],
+                "support": source.get("support"),
+                "police": source.get("police"),
+                "economy": source.get("economy"),
+                "checkpoint": source.get("checkpoint"),
+                "wall": source.get("wall"),
+                "admin_presence": None,
+                "isr_weeks": None,
+                "tribal_deal": None,
+                "projects": None,
+            }
+        )
+
+    snapshot_cells = snapshot.get("cells")
+    cells = []
+    if isinstance(snapshot_cells, list):
+        for item in snapshot_cells:
+            if not isinstance(item, dict):
+                continue
+            cells.append(
+                {
+                    "id": item.get("id"),
+                    "network_id": None,
+                    "district_id": item.get("district_id"),
+                    "strength": item.get("strength"),
+                    "mode": item.get("mode"),
+                }
+            )
+    cells.sort(key=lambda item: str(item["id"]) if item["id"] is not None else "")
+
+    history_row = _latest_history_row(summary) or {}
+    stats = summary.get("stats")
+    if not isinstance(stats, dict):
+        stats = {}
+    kpi = {
+        "insurgents_remaining": _fallback_value(
+            summary.get("insurgents_remaining"), history_row.get("insurgents")
+        ),
+        "percent_eliminated": summary.get("percent_eliminated"),
+        "support_mean": _fallback_value(
+            history_row.get("support_mean"), summary.get("support_mean")
+        ),
+        "standing": _fallback_value(
+            summary.get("standing"), history_row.get("standing")
+        ),
+        "budget": history_row.get("budget"),
+        "political_capital": history_row.get("political_capital"),
+        "companies_ready": None,
+        "companies_total": None,
+        "civilian_deaths": _fallback_value(
+            stats.get("civilian_deaths"), history_row.get("civilian_deaths")
+        ),
+        "friendly_deaths": _fallback_value(
+            stats.get("friendly_deaths"), history_row.get("friendly_deaths")
+        ),
+    }
+
+    echo_log = summary.get("echo_log")
+    echo = []
+    if isinstance(echo_log, list):
+        echo = [
+            item["text"]
+            for item in echo_log
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        ][-6:]
+
+    notebook = ""
+    for entry in entries:
+        if entry.get("type") != "end_week":
+            continue
+        value = entry.get("notebook")
+        if isinstance(value, str) and value:
+            notebook = value
+
+    return {
+        "week": week,
+        "day": day,
+        "history": _latest_history_row(summary),
+        "kpi": kpi,
+        "stats": stats,
+        "districts": districts,
+        "cells": cells,
+        "threats": [],
+        "echo": echo,
+        "notebook": notebook,
+    }
+
+
+def load_run_detail(record: RunRecord) -> dict:
+    entries = load_entries(record.transcript_path)
+    summary = load_summary(record.summary_path)
+    latest_snapshot = next(
+        (entry for entry in reversed(entries) if entry.get("type") == "state_snapshot"),
+        None,
+    )
+    if latest_snapshot is not None:
+        latest_state = {
+            key: value
+            for key, value in latest_snapshot.items()
+            if key not in ("type", "schema_version")
+        }
+    elif summary is not None:
+        latest_state = _old_run_state(summary, entries)
+    else:
+        latest_state = None
+    return {
+        "run": record.descriptor,
+        "latest_state": latest_state,
+        "summary": summary,
+    }

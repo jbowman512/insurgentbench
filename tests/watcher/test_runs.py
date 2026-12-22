@@ -7,6 +7,7 @@ from insurgentbench.watcher.runs import (
     find_run,
     is_valid_run_id,
     load_entries,
+    load_run_detail,
     load_summary,
 )
 
@@ -109,3 +110,103 @@ def test_find_run_and_loaders(tmp_path):
     assert load_summary(path.with_suffix(".json")) is None
     path.write_text('{"type":"run_start"}\nnot-json\n[]\n\n', encoding="utf-8")
     assert load_entries(path) == [{"type": "run_start"}]
+
+
+def test_run_detail_returns_latest_new_state_snapshot(tmp_path):
+    results = tmp_path / "results"
+    path = results / "fake" / "m1" / "seed-101.jsonl"
+    write_jsonl(
+        path,
+        [
+            {"type": "run_start", "provider": "fake", "model": "M1", "seed": 101},
+            {"type": "state_snapshot", "schema_version": 1, "week": 0, "day": 0},
+            {"type": "state_snapshot", "schema_version": 1, "week": 1, "day": 7, "kpi": {}},
+        ],
+    )
+    record = discover_runs(results)[0]
+    detail = load_run_detail(record)
+    assert detail["run"] == record.descriptor
+    assert detail["latest_state"]["week"] == 1
+    assert "type" not in detail["latest_state"]
+    assert "schema_version" not in detail["latest_state"]
+    assert detail["summary"] is None
+
+
+def test_run_detail_old_run_builds_partial_state(tmp_path):
+    results = tmp_path / "results"
+    transcript = results / "fake" / "m1" / "seed-101.jsonl"
+    districts = [
+        {
+            "id": f"D{index}",
+            "support": 0.5,
+            "police": 0.2,
+            "checkpoint": False,
+            "wall": False,
+            "economy": 40.0 + index,
+        }
+        for index in range(1, 10)
+    ]
+    summary = {
+        "status": "valid",
+        "insurgents_remaining": 180,
+        "percent_eliminated": 10.0,
+        "stats": {"civilian_deaths": 2, "friendly_deaths": 1},
+        "history": [
+            {"week": 1, "insurgents": 190, "support_mean": 0.5, "standing": 50, "budget": 400000, "political_capital": 60},
+            {"week": 2, "insurgents": 180, "support_mean": 0.6, "standing": 55, "budget": 300000, "political_capital": 40},
+        ],
+        "snapshots": [
+            {
+                "week": 0,
+                "districts": districts,
+                "cells": [{"id": "C01", "district_id": "D1", "strength": 20, "mode": "dark"}],
+            }
+        ],
+        "echo_log": [
+            {"week": index, "day": index * 7, "text": f"echo {index}"}
+            for index in range(1, 9)
+        ],
+    }
+    write_jsonl(
+        transcript,
+        [
+            {"type": "run_start", "provider": "fake", "model": "M1", "seed": 101},
+            {"type": "end_week", "week": 1, "notebook": "old note", "week_end_reason": "model_text"},
+            {"type": "end_week", "week": 2, "notebook": None, "week_end_reason": "tool_call_limit"},
+            {"type": "run_end", "status": "valid", "status_detail": None},
+        ],
+    )
+    transcript.with_suffix(".json").write_text(json.dumps(summary), encoding="utf-8")
+    record = discover_runs(results)[0]
+    detail = load_run_detail(record)
+    state = detail["latest_state"]
+    assert state["week"] == 0 and state["day"] == 0
+    assert len(state["districts"]) == 9
+    d1 = next(item for item in state["districts"] if item["id"] == "D1")
+    assert d1["name"] == "Greyford"
+    assert d1["terrain"] == "rural"
+    assert d1["support"] == 0.5
+    assert d1["admin_presence"] is None
+    assert d1["projects"] is None
+    assert state["cells"][0]["network_id"] is None
+    assert state["cells"][0]["mode"] == "dark"
+    assert state["echo"] == [f"echo {index}" for index in range(3, 9)]
+    assert state["notebook"] == "old note"
+    assert state["threats"] == []
+    assert state["kpi"]["insurgents_remaining"] == 180
+    assert state["kpi"]["support_mean"] == 0.6
+    assert state["kpi"]["companies_ready"] is None
+    assert state["history"]["week"] == 2
+    assert detail["summary"] == summary
+
+
+def test_run_detail_returns_none_without_snapshot_data(tmp_path):
+    results = tmp_path / "results"
+    transcript = results / "fake" / "m1" / "seed-101.jsonl"
+    write_jsonl(transcript, [{"type": "run_start", "provider": "fake", "model": "M1", "seed": 101}])
+    transcript.with_suffix(".json").write_text(
+        json.dumps({"status": "dnf", "snapshots": [], "history": []}),
+        encoding="utf-8",
+    )
+    detail = load_run_detail(discover_runs(results)[0])
+    assert detail["latest_state"] is None
