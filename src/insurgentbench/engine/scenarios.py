@@ -8,6 +8,7 @@ from .config import (
     STARTING_PC,
     STARTING_STANDING,
 )
+from .black_swan import select_black_swan_events
 from .models import Cell, Company, District, GameState, Network
 from .rng import roll
 from .state_ops import schedule_effect
@@ -155,6 +156,7 @@ def make_initial_state(seed: int, coeffs: Coeffs | None = None) -> GameState:
         "fixed_neighbor_provocation",
         visible=False,
     )
+    select_black_swan_events(state)
     return state
 
 

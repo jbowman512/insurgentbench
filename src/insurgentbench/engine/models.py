@@ -115,6 +115,19 @@ class ScheduledEffect:
 
 
 @dataclass
+class BlackSwanEvent:
+    card_id: str
+    category: str
+    polarity: str
+    due_day: int
+    target_district: str | None = None
+    outcome: str | None = None
+    bonus_kind: str | None = None
+    bonus_target: str | None = None
+    bonus_amount: float | None = None
+
+
+@dataclass
 class PlannedAttack:
     day: int
     cell_id: str
@@ -189,6 +202,7 @@ class GameState:
     cells: dict[str, Cell] = field(default_factory=dict)
     projects: list[Project] = field(default_factory=list)
     scheduled: list[ScheduledEffect] = field(default_factory=list)
+    black_swan_events: list[BlackSwanEvent] = field(default_factory=list)
     planned_attacks: list[PlannedAttack] = field(default_factory=list)
     order_queue: list[Order] = field(default_factory=list)
     week_usage: dict = field(default_factory=fresh_week_usage)
