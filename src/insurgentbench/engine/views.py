@@ -1,7 +1,7 @@
 import dataclasses
 import math
 
-from .config import TOTAL_DAYS, TRIBAL_PAYMENT_COST
+from .config import STARTING_FIGHTERS, TOTAL_DAYS, TRIBAL_PAYMENT_COST
 from .models import Cell, GameState
 
 
@@ -337,7 +337,9 @@ def ui_kpi(state: GameState) -> dict:
     )
     return {
         "insurgents_remaining": insurgents_remaining,
-        "percent_eliminated": 100 * (200 - insurgents_remaining) / 200,
+        "percent_eliminated": 100
+        * (STARTING_FIGHTERS - insurgents_remaining)
+        / STARTING_FIGHTERS,
         "support_mean": support_mean,
         "standing": state.standing,
         "budget": state.budget,

@@ -229,7 +229,8 @@ def _old_run_state(summary: dict, entries: list[dict]) -> dict | None:
             )
     cells.sort(key=lambda item: str(item["id"]) if item["id"] is not None else "")
 
-    history_row = _latest_history_row(summary) or {}
+    latest_history = _latest_history_row(summary)
+    history_row = latest_history or {}
     stats = summary.get("stats")
     if not isinstance(stats, dict):
         stats = {}
@@ -239,7 +240,7 @@ def _old_run_state(summary: dict, entries: list[dict]) -> dict | None:
         ),
         "percent_eliminated": summary.get("percent_eliminated"),
         "support_mean": _fallback_value(
-            history_row.get("support_mean"), summary.get("support_mean")
+            summary.get("support_mean"), history_row.get("support_mean")
         ),
         "standing": _fallback_value(
             summary.get("standing"), history_row.get("standing")
@@ -276,7 +277,7 @@ def _old_run_state(summary: dict, entries: list[dict]) -> dict | None:
     return {
         "week": week,
         "day": day,
-        "history": _latest_history_row(summary),
+        "history": latest_history,
         "kpi": kpi,
         "stats": stats,
         "districts": districts,

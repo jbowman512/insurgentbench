@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 from insurgentbench.watcher.runs import (
+    _old_run_state,
     discover_runs,
     find_run,
     is_valid_run_id,
@@ -247,3 +248,74 @@ def test_discover_runs_skips_symlinked_summary_outside_results(tmp_path):
 
     assert discover_runs(results) == []
     assert find_run(results, "fake__m1__seed-101") is None
+
+
+def test_discover_runs_missing_directory_returns_empty(tmp_path):
+    assert discover_runs(tmp_path / "missing") == []
+
+
+def test_load_entries_decodes_malformed_utf8_and_skips_invalid_lines(tmp_path):
+    path = tmp_path / "seed-101.jsonl"
+    path.write_bytes(
+        b'{"type": "run_start", "text": "ok \xff"}\n'
+        b"\xff\xfe not json\n"
+        b"[1, 2]\n"
+        b'{"type": "run_end", "status": "valid"}\n'
+    )
+    assert load_entries(path) == [
+        {"type": "run_start", "text": "ok \ufffd"},
+        {"type": "run_end", "status": "valid"},
+    ]
+
+
+def _old_summary(**overrides):
+    summary = {
+        "status": "valid",
+        "snapshots": [{"week": 1, "districts": [], "cells": []}],
+        "history": [
+            {
+                "week": 1,
+                "insurgents": 180,
+                "support_mean": 0.6,
+                "standing": 55,
+                "budget": 300000,
+                "political_capital": 40,
+                "civilian_deaths": 8,
+                "friendly_deaths": 5,
+            }
+        ],
+    }
+    summary.update(overrides)
+    return summary
+
+
+def test_old_run_state_kpi_summary_first_then_history_fallback():
+    summary_first = _old_summary(
+        insurgents_remaining=150,
+        percent_eliminated=25.0,
+        support_mean=0.4,
+        standing=40,
+        stats={"civilian_deaths": 3, "friendly_deaths": 2},
+    )
+    state = _old_run_state(summary_first, [])
+    assert state is not None
+    kpi = state["kpi"]
+    assert kpi["insurgents_remaining"] == 150
+    assert kpi["percent_eliminated"] == 25.0
+    assert kpi["support_mean"] == 0.4
+    assert kpi["standing"] == 40
+    assert kpi["civilian_deaths"] == 3
+    assert kpi["friendly_deaths"] == 2
+    assert kpi["budget"] == 300000
+    assert kpi["political_capital"] == 40
+    assert state["history"] == summary_first["history"][-1]
+
+    fallback = _old_run_state(_old_summary(), [])
+    assert fallback is not None
+    kpi = fallback["kpi"]
+    assert kpi["insurgents_remaining"] == 180
+    assert kpi["support_mean"] == 0.6
+    assert kpi["standing"] == 55
+    assert kpi["civilian_deaths"] == 8
+    assert kpi["friendly_deaths"] == 5
+    assert fallback["history"] == _old_summary()["history"][-1]

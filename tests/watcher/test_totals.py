@@ -37,3 +37,33 @@ def test_totals_cost_unknown_without_prices(monkeypatch):
     assert totals["cost_usd"] is None
     assert totals["input_tokens"] == 7
     assert tracker.snapshot()["tool_calls"] == 0
+
+
+def test_totals_missing_or_non_dict_usage_preserves_prior_totals():
+    tracker = TotalsTracker("m", {"input": 1.0, "output": 2.0, "cache_read": 0.5})
+    for entry in (
+        {"type": "message"},
+        {"type": "message", "usage": None},
+        {"type": "message", "usage": "bad"},
+    ):
+        totals = tracker.update(entry)
+        assert totals is not None
+        assert totals["input_tokens"] == 0
+        assert totals["output_tokens"] == 0
+        assert totals["cache_read_tokens"] == 0
+        assert totals["tool_calls"] == 0
+        assert totals["cost_usd"] == 0
+
+    prior = tracker.update(
+        {
+            "type": "message",
+            "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 2},
+        }
+    )
+    for entry in (
+        {"type": "message"},
+        {"type": "message", "usage": None},
+        {"type": "message", "usage": "bad"},
+    ):
+        totals = tracker.update(entry)
+        assert totals == prior
