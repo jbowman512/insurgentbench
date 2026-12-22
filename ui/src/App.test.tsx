@@ -69,5 +69,27 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Errors" }));
     await waitFor(() => expect(screen.getByText("Conducted air strike")).toBeTruthy());
     await waitFor(() => expect(screen.getByText(/Cell C01 is not valid/)).toBeTruthy());
+
+    expect(screen.getByTestId("selected-week-marker").getAttribute("data-week")).toBe("1");
+    expect(screen.getByTestId("current-week-marker").getAttribute("data-week")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "W6" }));
+    expect(screen.getByTestId("selected-week-marker").getAttribute("data-week")).toBe("6");
+    expect(screen.getByTestId("current-week-marker").getAttribute("data-week")).toBe("1");
+    expect(screen.getByTestId("week-readout").textContent).toContain("WEEK 06");
+
+    const feed = screen.getByTestId("activity-feed");
+    Object.defineProperty(feed, "scrollHeight", { configurable: true, value: 900 });
+    Object.defineProperty(feed, "clientHeight", { configurable: true, value: 300 });
+    Object.defineProperty(feed, "scrollTop", { configurable: true, writable: true, value: 0 });
+    fireEvent.scroll(feed);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Follow live" })).toBeTruthy());
+    feed.scrollTop = 590;
+    fireEvent.scroll(feed);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Follow live" })).toBeNull());
+
+    Object.defineProperty(feed, "scrollHeight", { configurable: true, value: 300 });
+    feed.scrollTop = 0;
+    fireEvent.scroll(feed);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Follow live" })).toBeNull());
   });
 });

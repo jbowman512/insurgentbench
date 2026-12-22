@@ -199,10 +199,6 @@ export function ActivityFeed({ state }: { state: RunViewState }) {
     if (!element) {
       return;
     }
-    if (element.scrollHeight <= element.clientHeight) {
-      setFollow(false);
-      return;
-    }
     const distance =
       element.scrollHeight - element.scrollTop - element.clientHeight;
     setFollow(distance <= 24);

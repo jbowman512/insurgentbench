@@ -266,6 +266,10 @@ export function TimelineDock({ state }: { state: RunViewState }) {
   const currentMarkerY = currentPoint
     ? yFor(currentPoint.value)
     : PAD.top + PLOT_HEIGHT;
+  const selectedPoint = points.find((point) => point.week === effectiveWeek);
+  const selectedMarkerY = selectedPoint
+    ? yFor(selectedPoint.value)
+    : PAD.top + PLOT_HEIGHT;
 
   const futureStartX =
     currentWeek < 12 ? xForWeek(currentWeek + 0.5) : null;
@@ -376,23 +380,47 @@ export function TimelineDock({ state }: { state: RunViewState }) {
                 />
               ))}
 
-              <line
-                x1={xForWeek(currentWeek)}
-                x2={xForWeek(currentWeek)}
-                y1={PAD.top}
-                y2={PAD.top + PLOT_HEIGHT}
-                stroke="var(--color-ops-amber)"
-                strokeWidth="1"
-                strokeDasharray="4 3"
-              />
-              <circle
-                cx={xForWeek(currentWeek)}
-                cy={currentMarkerY}
-                r="3.6"
-                fill="var(--color-ops-amber)"
-                stroke="var(--color-ops-deep)"
-                strokeWidth="1.5"
-              />
+              <g
+                data-testid="selected-week-marker"
+                data-week={effectiveWeek}
+              >
+                <line
+                  x1={xForWeek(effectiveWeek)}
+                  x2={xForWeek(effectiveWeek)}
+                  y1={PAD.top}
+                  y2={PAD.top + PLOT_HEIGHT}
+                  stroke="var(--color-ops-text)"
+                  strokeWidth="1"
+                  opacity="0.6"
+                />
+                <circle
+                  cx={xForWeek(effectiveWeek)}
+                  cy={selectedMarkerY}
+                  r="5"
+                  fill="none"
+                  stroke="var(--color-ops-text)"
+                  strokeWidth="1.6"
+                />
+              </g>
+              <g data-testid="current-week-marker" data-week={currentWeek}>
+                <line
+                  x1={xForWeek(currentWeek)}
+                  x2={xForWeek(currentWeek)}
+                  y1={PAD.top}
+                  y2={PAD.top + PLOT_HEIGHT}
+                  stroke="var(--color-ops-amber)"
+                  strokeWidth="1"
+                  strokeDasharray="4 3"
+                />
+                <circle
+                  cx={xForWeek(currentWeek)}
+                  cy={currentMarkerY}
+                  r="3.6"
+                  fill="var(--color-ops-amber)"
+                  stroke="var(--color-ops-deep)"
+                  strokeWidth="1.5"
+                />
+              </g>
             </svg>
           </div>
 
