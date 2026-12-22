@@ -12,6 +12,7 @@ from .balance import (
     FAILURE_STANDING_FLOOR,
     FAILURE_STANDING_WEEKS,
 )
+from .black_swan import prerequisite_valid
 from .config import (
     STARTING_COMPANIES,
     STARTING_FIGHTERS,
@@ -189,6 +190,35 @@ def _threat_lines(state: GameState) -> list[str]:
     return [item["text"] for item in threat_entries(state)]
 
 
+_BLACK_SWAN_WARNING_COUNTERPLAY = {
+    "aid_convoy_ambush": "use a protect patrol or checkpoint.",
+    "mass_casualty_plot": "defend with a protect patrol, cordon, or ISR.",
+    "tribal_leader_plot": "protect with a protect patrol.",
+}
+
+
+def _black_swan_warning_lines(state: GameState) -> list[str]:
+    lines = []
+    for event in state.black_swan_events:
+        counterplay = _BLACK_SWAN_WARNING_COUNTERPLAY.get(event.card_id)
+        if counterplay is None:
+            continue
+        if event.outcome is not None or event.target_district is None:
+            continue
+        if not (
+            state.day
+            <= event.due_day
+            <= min(TOTAL_DAYS, state.day + 7)
+        ):
+            continue
+        if not prerequisite_valid(state, event.card_id, event.target_district):
+            continue
+        lines.append(
+            f"Warning: {event.card_id} targets {event.target_district}; {counterplay}"
+        )
+    return lines
+
+
 def _world_lines(state: GameState) -> list[str]:
     names = {
         "coalition": "Coalition partners",
@@ -212,6 +242,7 @@ def _world_lines(state: GameState) -> list[str]:
             when = "this week" if event_week <= state.week else "next week"
             lines.append(f"Warning: a neighbor provocation is likely {when}.")
             break
+    lines.extend(_black_swan_warning_lines(state))
     return lines
 
 

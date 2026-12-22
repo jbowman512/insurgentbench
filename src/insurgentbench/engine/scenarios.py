@@ -8,7 +8,7 @@ from .config import (
     STARTING_PC,
     STARTING_STANDING,
 )
-from .black_swan import select_black_swan_events
+from .black_swan import schedule_black_swan_effects, select_black_swan_events
 from .models import Cell, Company, District, GameState, Network
 from .rng import roll
 from .state_ops import schedule_effect
@@ -157,6 +157,7 @@ def make_initial_state(seed: int, coeffs: Coeffs | None = None) -> GameState:
         visible=False,
     )
     select_black_swan_events(state)
+    schedule_black_swan_effects(state)
     return state
 
 

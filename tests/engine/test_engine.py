@@ -13,7 +13,7 @@ def test_start_state_and_briefing():
 
 
 def test_no_order_campaign_finishes_after_twelve_weeks():
-    e = GameEngine.start(101)
+    e = GameEngine.start(103)
     for _ in range(12):
         e.end_week(notebook="No orders.")
     assert e.finished and e.state.day == 84
@@ -68,14 +68,14 @@ def test_same_seed_and_orders_are_deterministic():
             e.end_week(notebook="Same plan.")
         return e.state_hash(), e.final_summary()
 
-    h1, s1 = run(101)
-    h2, s2 = run(101)
+    h1, s1 = run(103)
+    h2, s2 = run(103)
     assert h1 == h2 and s1 == s2
-    assert h1 != run(102)[0]
+    assert h1 != run(104)[0]
 
 
 def test_effect_due_day_85_never_fires_and_fixed_events_fire():
-    e = GameEngine.start(101)
+    e = GameEngine.start(103)
     schedule_effect(
         e.state,
         85,

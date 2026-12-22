@@ -1,4 +1,71 @@
-from .models import EchoEntry, GameState, Grudge, ScheduledEffect
+from .models import Cell, EchoEntry, GameState, Grudge, ScheduledEffect
+
+
+def next_cell_id(state: GameState) -> str:
+    highest = 0
+    for cell_id in state.cells:
+        if cell_id.startswith("C") and cell_id[1:].isdigit():
+            highest = max(highest, int(cell_id[1:]))
+    return f"C{highest + 1:02d}"
+
+
+def create_cell(
+    state: GameState, district_id: str, network_id: str, strength: int
+) -> Cell:
+    if network_id not in state.networks:
+        network_id = next(iter(sorted(state.networks))) if state.networks else "N3"
+    network = state.networks[network_id]
+    cell = Cell(
+        id=next_cell_id(state),
+        network_id=network_id,
+        district_id=district_id,
+        strength=strength,
+        funding=network.funding,
+        leader_quality=0.5,
+        safe_houses=1,
+        activity=0.6,
+        morale=0.6,
+        mode="active",
+    )
+    state.cells[cell.id] = cell
+    return cell
+
+
+def non_dark_cells(state: GameState, district_id: str) -> list[Cell]:
+    return sorted(
+        (
+            cell
+            for cell in state.cells.values()
+            if cell.district_id == district_id and cell.mode != "dark"
+        ),
+        key=lambda cell: cell.id,
+    )
+
+
+def _infer_network(state: GameState, district_id: str) -> str:
+    cells = sorted(
+        (cell for cell in state.cells.values() if cell.district_id == district_id),
+        key=lambda cell: cell.id,
+    )
+    if cells:
+        return cells[0].network_id
+    if "N3" in state.networks:
+        return "N3"
+    return sorted(state.networks)[0]
+
+
+def add_fighters(
+    state: GameState,
+    district_id: str,
+    count: int,
+    create_network_id: str | None = None,
+) -> Cell:
+    existing = non_dark_cells(state, district_id)
+    if existing:
+        existing[0].strength += count
+        return existing[0]
+    network_id = create_network_id or _infer_network(state, district_id)
+    return create_cell(state, district_id, network_id, count)
 
 
 def schedule_effect(
