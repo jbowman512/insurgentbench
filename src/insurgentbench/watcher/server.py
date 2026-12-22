@@ -24,18 +24,29 @@ class WatcherServer(ThreadingHTTPServer):
 
 
 class WatcherHandler(BaseHTTPRequestHandler):
-    def _send_json(self, status: int, payload: dict) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: dict,
+        *,
+        send_body: bool = True,
+    ) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Connection", "close")
         self.end_headers()
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
         self.close_connection = True
 
-    def _send_method_not_allowed(self) -> None:
-        self._send_json(405, {"error": "method not allowed"})
+    def _send_method_not_allowed(self, *, send_body: bool = True) -> None:
+        self._send_json(
+            405,
+            {"error": "method not allowed"},
+            send_body=send_body,
+        )
 
     def _serve_stream(self, record: RunRecord) -> None:
         self.send_response(200)
@@ -115,17 +126,13 @@ class WatcherHandler(BaseHTTPRequestHandler):
             return
         self._serve_static(path)
 
-    def do_POST(self) -> None:
-        self._send_method_not_allowed()
+    def _handle_unsupported_method(self) -> None:
+        self._send_method_not_allowed(send_body=self.command != "HEAD")
 
-    def do_PUT(self) -> None:
-        self._send_method_not_allowed()
-
-    def do_DELETE(self) -> None:
-        self._send_method_not_allowed()
-
-    def do_PATCH(self) -> None:
-        self._send_method_not_allowed()
+    def __getattr__(self, name: str):
+        if name.startswith("do_"):
+            return self._handle_unsupported_method
+        raise AttributeError(name)
 
 
 def create_server(

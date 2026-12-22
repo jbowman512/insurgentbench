@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
-import { modeLabel, supportLabel, supportTone } from "../lib/labels";
+import {
+  formatKind,
+  modeLabel,
+  supportLabel,
+  supportTone,
+} from "../lib/labels";
 import { selectKpi } from "../lib/runState";
 import { seriesData } from "../lib/timeline";
 import type { District, RunViewState } from "../lib/types";
@@ -318,7 +323,7 @@ export function SelectedDistrictPanel({
                   title={`${project.status} · ${project.weeks_left}w left`}
                   className="border border-[#40503a] bg-[#192117] px-1 text-[8px] text-[#b7c3ac]"
                 >
-                  {project.kind.replace(/_/g, " ")}
+                  {formatKind(project.kind)}
                 </span>
               ))
             )}
@@ -331,13 +336,13 @@ export function SelectedDistrictPanel({
               cells.map((cell) => (
                 <span
                   key={cell.id}
-                  title={`${cell.id} · ${modeLabel(cell.mode ?? "")} · strength ${
+                  title={`${cell.id} · mode ${cell.mode ?? "unknown"} · strength ${
                     cell.strength ?? "unknown"
                   }`}
                   className="border border-[#40503a] bg-[#192117] px-1 text-[8px] text-[#b7c3ac]"
                 >
                   {cell.id} · S{cell.strength ?? "unknown"} ·{" "}
-                  {cell.mode ?? "unknown"}
+                  {cell.mode ? modeLabel(cell.mode) : "unknown"}
                 </span>
               ))
             )}

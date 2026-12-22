@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatToolArgs, modeLabel, supportLabel, supportTone, toolLabel } from "./labels";
+import {
+  formatKind,
+  formatToolArgs,
+  modeLabel,
+  supportLabel,
+  supportTone,
+  toolLabel,
+} from "./labels";
 
 describe("tool labels", () => {
   it("maps all 20 tools", () => {
@@ -35,6 +42,13 @@ describe("tool labels", () => {
     expect(toolLabel("custom_action")).toBe("Custom action");
   });
 
+  it("does not resolve inherited object properties as tools", () => {
+    expect(toolLabel("constructor")).toBe("Constructor");
+    expect(toolLabel("toString")).toBe("ToString");
+    expect(toolLabel("valueOf")).toBe("ValueOf");
+    expect(toolLabel("hasOwnProperty")).toBe("HasOwnProperty");
+  });
+
   it("formats human argument values", () => {
     const names = { D6: "Eastwatch", D8: "Ironbridge" };
     expect(formatToolArgs({ district: "D6", companies: 1, posture: "presence" }, names))
@@ -44,11 +58,24 @@ describe("tool labels", () => {
     expect(formatToolArgs({ project: "seeds_tools" })).toBe("seeds and tools");
   });
 
+  it("does not resolve inherited object properties as district names", () => {
+    expect(formatToolArgs({ district: "constructor" }, {})).toBe("constructor");
+    expect(formatToolArgs({ district: "toString" }, {})).toBe("toString");
+  });
+
+  it("formats project kinds with human labels", () => {
+    expect(formatKind("seeds_tools")).toBe("seeds and tools");
+    expect(formatKind("cash_for_work")).toBe("cash for work");
+    expect(formatKind("small_grant")).toBe("small grant");
+  });
+
   it("maps cell modes", () => {
     expect(modeLabel("active")).toBe("active");
     expect(modeLabel("warned")).toBe("warned");
     expect(modeLabel("dark")).toBe("lying low");
     expect(modeLabel("other")).toBe("other");
+    expect(modeLabel("constructor")).toBe("constructor");
+    expect(modeLabel("toString")).toBe("toString");
   });
 
   it("maps support labels and tones", () => {

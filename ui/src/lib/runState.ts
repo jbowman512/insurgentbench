@@ -480,6 +480,9 @@ function applyEntry(state: RunViewState, data: unknown): RunViewState {
       latestState: snapshot,
       echo: [...snapshot.echo],
     };
+    if (snapshot.week === state.activeWeek) {
+      next = { ...next, activeDay: snapshot.day };
+    }
     if (snapshot.history && numberOrNull(snapshot.history.week) !== null) {
       next = { ...next, history: upsertHistory(state.history, snapshot.history) };
     }

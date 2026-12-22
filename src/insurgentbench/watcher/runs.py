@@ -60,6 +60,10 @@ def discover_runs(results_dir: Path) -> list[RunRecord]:
     results_dir = Path(results_dir)
     if not results_dir.exists():
         return []
+    try:
+        results_root = results_dir.resolve()
+    except (OSError, ValueError, RuntimeError):
+        return []
     records: list[RunRecord] = []
     for path in results_dir.rglob("seed-*.jsonl"):
         relative = path.relative_to(results_dir)
@@ -72,6 +76,16 @@ def discover_runs(results_dir: Path) -> list[RunRecord]:
             continue
         match = SEED_FILE_RE.fullmatch(parts[-1])
         if match is None:
+            continue
+        summary_path = path.with_suffix(".json")
+        try:
+            resolved_transcript = path.resolve()
+            resolved_summary = summary_path.resolve()
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if not resolved_transcript.is_relative_to(results_root):
+            continue
+        if not resolved_summary.is_relative_to(results_root):
             continue
         provider_dir = parts[-3]
         slug_dir = parts[-2]
@@ -95,7 +109,7 @@ def discover_runs(results_dir: Path) -> list[RunRecord]:
         label = f"{model} ({provider}, seed {seed})"
         if source == "community":
             label = f"community: {label}"
-        summary = load_summary(path.with_suffix(".json"))
+        summary = load_summary(summary_path)
         run_end = next(
             (entry for entry in reversed(entries) if entry.get("type") == "run_end"),
             None,
@@ -127,7 +141,7 @@ def discover_runs(results_dir: Path) -> list[RunRecord]:
             RunRecord(
                 descriptor=descriptor,
                 transcript_path=path,
-                summary_path=path.with_suffix(".json"),
+                summary_path=summary_path,
                 mtime=mtime,
             )
         )

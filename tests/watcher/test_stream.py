@@ -1,3 +1,4 @@
+import errno
 import itertools
 import json
 import os
@@ -250,6 +251,103 @@ def test_stream_stays_open_during_idle_and_sends_heartbeat(tmp_path):
 
     more = list(itertools.islice(gen, 3))
     assert all(event[0] != "stream_end" for event in more)
+    gen.close()
+
+
+def test_stream_emits_rate_limited_error_on_stat_failure(tmp_path):
+    entries = [{"type": "run_start", "model": "Model One", "seed": 101}]
+    record = make_record(tmp_path, entries)
+    now = {"t": 0.0}
+
+    def clock():
+        return now["t"]
+
+    def sleep(delta):
+        now["t"] += delta
+
+    gen = stream_events(
+        record,
+        poll_interval=0.001,
+        summary_wait=0.01,
+        heartbeat_interval=0.1,
+        error_interval=1.0,
+        sleep=sleep,
+        clock=clock,
+    )
+    assert next(gen) == ("reset", {"reason": "initial"})
+    assert next(gen) == ("entry", {"seq": 1, "entry": entries[0]})
+
+    record.transcript_path.unlink()
+    error = next(gen)
+    assert error[0] == "error"
+    assert "transcript read error" in error[1]["message"]
+
+    before_heartbeat = now["t"]
+    assert next(gen) == ("heartbeat", None)
+    assert now["t"] - before_heartbeat < 1.0
+
+    now["t"] = 1.0
+    second = next(gen)
+    assert second[0] == "error"
+    assert "transcript read error" in second[1]["message"]
+    gen.close()
+
+
+def test_stream_emits_error_on_read_failure_after_stat(tmp_path, monkeypatch):
+    entries = [{"type": "run_start", "model": "Model One", "seed": 101}]
+    record = make_record(tmp_path, entries)
+    now = {"t": 0.0}
+
+    def clock():
+        return now["t"]
+
+    def sleep(delta):
+        now["t"] += delta
+
+    gen = stream_events(
+        record,
+        poll_interval=0.001,
+        summary_wait=0.01,
+        heartbeat_interval=0.1,
+        error_interval=1.0,
+        sleep=sleep,
+        clock=clock,
+    )
+    assert next(gen) == ("reset", {"reason": "initial"})
+    assert next(gen) == ("entry", {"seq": 1, "entry": entries[0]})
+
+    original_open = Path.open
+
+    def fail_open(self, *args, **kwargs):
+        if self == record.transcript_path:
+            raise PermissionError(errno.EACCES, "Permission denied")
+        return original_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_open)
+    error = next(gen)
+    assert error[0] == "error"
+    assert "transcript read error" in error[1]["message"]
+    gen.close()
+
+
+def test_stream_does_not_emit_error_before_file_seen(tmp_path):
+    record = RunRecord(
+        descriptor={"id": "openai__m__seed-101", "model": "Model One"},
+        transcript_path=tmp_path / "missing.jsonl",
+        summary_path=tmp_path / "missing.json",
+        mtime=0.0,
+    )
+    gen = stream_events(
+        record,
+        poll_interval=0.001,
+        summary_wait=0.0,
+        heartbeat_interval=0.005,
+        error_interval=0.001,
+    )
+    assert next(gen) == ("reset", {"reason": "initial"})
+    for _ in range(3):
+        event = next(gen)
+        assert event[0] != "error"
     gen.close()
 
 

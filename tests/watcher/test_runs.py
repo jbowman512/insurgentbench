@@ -210,3 +210,40 @@ def test_run_detail_returns_none_without_snapshot_data(tmp_path):
     )
     detail = load_run_detail(discover_runs(results)[0])
     assert detail["latest_state"] is None
+
+
+def test_discover_runs_skips_symlinked_transcript_outside_results(tmp_path):
+    results = tmp_path / "results"
+    outside = tmp_path / "outside" / "seed-101.jsonl"
+    write_jsonl(
+        outside,
+        [
+            {"type": "run_start", "provider": "secret", "model": "Leak", "seed": 101},
+            {"type": "run_end", "status": "valid", "status_detail": None},
+        ],
+    )
+    path = results / "fake" / "m1" / "seed-101.jsonl"
+    path.parent.mkdir(parents=True)
+    path.symlink_to(outside)
+
+    assert discover_runs(results) == []
+    assert find_run(results, "fake__m1__seed-101") is None
+
+
+def test_discover_runs_skips_symlinked_summary_outside_results(tmp_path):
+    results = tmp_path / "results"
+    path = results / "fake" / "m1" / "seed-101.jsonl"
+    write_jsonl(
+        path,
+        [
+            {"type": "run_start", "provider": "fake", "model": "M1", "seed": 101},
+            {"type": "run_end", "status": "active", "status_detail": None},
+        ],
+    )
+    outside = tmp_path / "outside" / "seed-101.json"
+    outside.parent.mkdir(parents=True)
+    outside.write_text(json.dumps({"status": "valid"}), encoding="utf-8")
+    path.with_suffix(".json").symlink_to(outside)
+
+    assert discover_runs(results) == []
+    assert find_run(results, "fake__m1__seed-101") is None

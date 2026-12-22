@@ -1,4 +1,9 @@
-import { modeLabel, supportLabel, supportTone } from "../lib/labels";
+import {
+  formatKind,
+  modeLabel,
+  supportLabel,
+  supportTone,
+} from "../lib/labels";
 import type { Project, RunViewState } from "../lib/types";
 
 function formatNumber(
@@ -39,7 +44,7 @@ function toneTextClass(tone: "low" | "mid" | "good"): string {
 }
 
 function projectLabel(project: Project): string {
-  return project.kind.replace(/_/g, " ");
+  return formatKind(project.kind);
 }
 
 const SUPPORT_LEGEND: { label: string; dotClass: string }[] = [

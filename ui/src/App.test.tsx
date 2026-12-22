@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -14,7 +14,7 @@ const snapshot = {
   kpi: { insurgents_remaining: 195, percent_eliminated: 2.5, support_mean: 0.6, standing: 52, budget: 300000, political_capital: 40, companies_ready: 4, companies_total: 6, civilian_deaths: 0, friendly_deaths: 1 },
   stats: { civilian_deaths: 0, friendly_deaths: 1 },
   districts: [
-    { id: "D1", name: "Greyford", terrain: "rural", majority_group: "lowland", population: 22000, support: 0.72, police: 0.2, admin_presence: 0.5, economy: 42, isr_weeks: 0, checkpoint: false, wall: false, tribal_deal: "none", projects: [] },
+    { id: "D1", name: "Greyford", terrain: "rural", majority_group: "lowland", population: 22000, support: 0.72, police: 0.2, admin_presence: 0.5, economy: 42, isr_weeks: 0, checkpoint: false, wall: false, tribal_deal: "none", projects: [{ kind: "seeds_tools", status: "active", weeks_left: 3 }] },
   ],
   cells: [{ id: "C01", network_id: "N1", district_id: "D1", strength: 20, mode: "dark" }],
   threats: [{ district_id: "D1", target_kind: "patrol_route", confidence: "moderate", text: "Threat: attack likely in D1 (Greyford) on patrol_route; confidence moderate." }],
@@ -62,9 +62,18 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByText("OBSERVER VIEW")).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("button", { name: /Greyford/ })).toBeTruthy());
     await waitFor(() => expect(screen.getByText(/Conducted air strike/)).toBeTruthy());
-    await waitFor(() => expect(screen.getByText(/lying low/)).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Greyford/ }));
-    expect(screen.getByTestId("selected-district").textContent).toContain("Greyford");
+    const districtCard = screen.getByRole("button", { name: /Greyford/ });
+    await waitFor(() => expect(within(districtCard).getByText(/lying low/)).toBeTruthy());
+    expect(districtCard.textContent).toContain("seeds and tools");
+    fireEvent.click(districtCard);
+    const selectedDistrict = screen.getByTestId("selected-district");
+    expect(selectedDistrict.textContent).toContain("Greyford");
+    expect(selectedDistrict.textContent).toContain("seeds and tools");
+    expect(selectedDistrict.textContent).not.toContain("seeds tools");
+    expect(selectedDistrict.textContent).toContain("lying low");
+    const selectedCellChip = within(selectedDistrict).getByTitle(/mode dark/);
+    expect(selectedCellChip.textContent).toContain("lying low");
+    expect(selectedCellChip.textContent).not.toContain("dark");
     fireEvent.click(screen.getByRole("button", { name: "Support" }));
     fireEvent.click(screen.getByRole("button", { name: "Errors" }));
     await waitFor(() => expect(screen.getByText("Conducted air strike")).toBeTruthy());

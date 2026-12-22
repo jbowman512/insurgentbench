@@ -35,6 +35,7 @@ def stream_events(
     poll_interval: float = 0.1,
     summary_wait: float = 10.0,
     heartbeat_interval: float = 15.0,
+    error_interval: float = 1.0,
     sleep=time.sleep,
     clock=time.monotonic,
 ) -> Iterator[tuple[str, dict | None]]:
@@ -48,13 +49,16 @@ def stream_events(
     tracker: TotalsTracker | None = None
     run_end_seen = False
     last_emit = clock()
+    last_error_emit: float | None = None
 
     while not run_end_seen:
         path = record.transcript_path
+        read_error: OSError | None = None
         try:
             stat = path.stat()
-        except OSError:
+        except OSError as error:
             stat = None
+            read_error = error
 
         if stat is not None:
             if inode is None:
@@ -86,12 +90,21 @@ def stream_events(
                 with path.open("rb") as handle:
                     handle.seek(offset)
                     chunk = handle.read()
-            except OSError:
+            except OSError as error:
                 chunk = b""
+                read_error = error
 
             if chunk:
                 offset += len(chunk)
                 buffer += chunk
+
+        if read_error is not None and inode is not None:
+            now = clock()
+            if last_error_emit is None or now - last_error_emit >= error_interval:
+                reason = read_error.strerror or str(read_error)
+                yield ("error", {"message": f"transcript read error: {reason}"})
+                last_error_emit = now
+                last_emit = now
 
         if b"\n" in buffer:
             raw_line, buffer = buffer.split(b"\n", 1)

@@ -91,15 +91,14 @@ function FeedCard({
         : status === "queued"
           ? "border-[#4f6c46] text-[#a9d38c]"
           : "border-ops-line text-ops-dim";
+    const cardClass = rejected
+      ? "border-[#4d2b27] border-l-ops-red bg-[#1e1412]"
+      : status === "queued"
+        ? "border-[#2e3a2a] border-l-ops-green bg-[#161c14]"
+        : "border-[#2e3a2a] border-l-ops-line bg-[#141a12]";
 
     return (
-      <div
-        className={`border border-l-[3px] p-1.5 ${
-          rejected
-            ? "border-[#4d2b27] border-l-ops-red bg-[#1e1412]"
-            : "border-[#2e3a2a] border-l-ops-green bg-[#161c14]"
-        }`}
-      >
+      <div className={`border border-l-[3px] p-1.5 ${cardClass}`}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[10px] font-bold text-[#dfe6d5]">{label}</div>

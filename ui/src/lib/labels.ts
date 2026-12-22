@@ -22,16 +22,20 @@ export const TOOL_LABELS: Record<string, string> = {
 };
 
 export function toolLabel(name: string): string {
-  if (name in TOOL_LABELS) {
+  if (Object.hasOwn(TOOL_LABELS, name)) {
     return TOOL_LABELS[name];
   }
   const text = name.replace(/_/g, " ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+export function formatKind(value: string): string {
+  return value.replace(/seeds_tools/g, "seeds and tools").replace(/_/g, " ");
+}
+
 function formatValue(value: unknown): string {
   if (typeof value === "string") {
-    return value.replace(/seeds_tools/g, "seeds and tools").replace(/_/g, " ");
+    return formatKind(value);
   }
   if (typeof value === "number" || typeof value === "boolean") {
     return String(value);
@@ -49,7 +53,9 @@ export function formatToolArgs(
   return Object.entries(args)
     .map(([key, value]) => {
       if (key === "district" && typeof value === "string") {
-        const name = districtNames[value];
+        const name = Object.hasOwn(districtNames, value)
+          ? districtNames[value]
+          : undefined;
         return name ? `${value} ${name}` : value;
       }
       return formatValue(value);
@@ -64,7 +70,7 @@ export const MODE_LABELS: Record<string, string> = {
 };
 
 export function modeLabel(mode: string): string {
-  return MODE_LABELS[mode] ?? mode;
+  return Object.hasOwn(MODE_LABELS, mode) ? MODE_LABELS[mode] : mode;
 }
 
 export function supportLabel(value: number): string {

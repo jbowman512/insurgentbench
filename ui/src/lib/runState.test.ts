@@ -153,6 +153,20 @@ describe("run state reducer", () => {
     expect(state.echo).toEqual(["Echo one"]);
   });
 
+  it("updates the active day when a resolved snapshot closes the active week", () => {
+    let state = hydrateRun({ run, latest_state: null, summary: null });
+    state = applyStreamEvent(state, entry(1, { type: "week_start", week: 12, day: 78 }));
+    expect(state.activeWeek).toBe(12);
+    expect(state.activeDay).toBe(78);
+    state = applyStreamEvent(state, entry(2, { type: "state_snapshot", ...snapshot(12, 84) }));
+    expect(state.activeWeek).toBe(12);
+    expect(state.activeDay).toBe(84);
+    state = applyStreamEvent(state, entry(3, { type: "run_end", status: "valid", status_detail: null }));
+    expect(state.activeWeek).toBe(12);
+    expect(state.activeDay).toBe(84);
+    expect(state.runStatus).toBe("valid");
+  });
+
   it("adds status cards for refused runs and updates summary", () => {
     let state = hydrateRun({ run, latest_state: null, summary: null });
     state = applyStreamEvent(state, entry(1, { type: "run_end", status: "refused", status_detail: "refusal_week_1" }));

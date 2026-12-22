@@ -57,9 +57,12 @@ test("timeline dock watcher smoke test", async ({ page }) => {
   await expect(page.getByText("OBSERVER VIEW")).toBeVisible();
   await expect(page.locator(".district-card")).toHaveCount(9);
   await expect(page.getByText(/Conducted air strike/)).toBeVisible();
-  await expect(page.getByText(/lying low/)).toBeVisible();
+  await expect(page.locator(".district-card").getByText(/lying low/)).toBeVisible();
   await page.getByRole("button", { name: /Greyford/ }).click();
   await expect(page.getByTestId("selected-district")).toContainText("Greyford");
+  await expect(
+    page.getByTestId("selected-district").getByText(/lying low/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Support" }).click();
   await page.getByRole("button", { name: "W6" }).click();
   await expect(page.getByTestId("week-readout")).toContainText("WEEK 06");

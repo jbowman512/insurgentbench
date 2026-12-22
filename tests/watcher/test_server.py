@@ -74,7 +74,26 @@ def test_api_runs_detail_and_errors(server):
     assert detail["summary"]["status"] == "valid"
     assert request(server, "GET", "/api/runs/bad%20id")[0] == 400
     assert request(server, "GET", "/api/runs/missing")[0] == 404
-    assert request(server, "POST", "/api/runs")[0] == 405
+    for method in ("POST", "PUT", "DELETE", "PATCH"):
+        status, headers, body = request(server, method, "/api/runs")
+        assert status == 405
+        assert headers["Content-Type"].startswith("application/json")
+        assert json.loads(body) == {"error": "method not allowed"}
+
+    status, headers, body = request(server, "OPTIONS", "/api/runs")
+    assert status == 405
+    assert headers["Content-Type"].startswith("application/json")
+    assert json.loads(body) == {"error": "method not allowed"}
+
+    status, headers, body = request(server, "HEAD", "/api/runs")
+    assert status == 405
+    assert headers["Content-Type"].startswith("application/json")
+    assert body == b""
+
+    status, headers, body = request(server, "BREW", "/api/runs")
+    assert status == 405
+    assert headers["Content-Type"].startswith("application/json")
+    assert json.loads(body) == {"error": "method not allowed"}
 
 
 def test_stream_endpoint_replays_and_finishes(server):

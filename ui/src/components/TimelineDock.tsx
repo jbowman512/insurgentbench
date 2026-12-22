@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { seriesData, weekReadout } from "../lib/timeline";
 import type { TimelineSeries, WeekReadout } from "../lib/timeline";
 import type { RunViewState } from "../lib/types";
@@ -210,6 +210,11 @@ function WeekReadoutView({ state, week }: { state: RunViewState; week: number })
 export function TimelineDock({ state }: { state: RunViewState }) {
   const [series, setSeries] = useState<TimelineSeries>("insurgents");
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const runId = state.run?.id ?? null;
+
+  useEffect(() => {
+    setSelectedWeek(null);
+  }, [runId]);
 
   const currentWeek = currentWeekFor(state);
   const effectiveWeek = selectedWeek ?? currentWeek;
