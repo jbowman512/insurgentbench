@@ -24,6 +24,8 @@ def final_summary(state: GameState) -> dict:
     )
     return {
         "seed": state.seed,
+        "status": "failed" if state.failed else "valid",
+        "status_detail": state.failure_detail,
         "insurgents_initial": STARTING_FIGHTERS,
         "insurgents_remaining": remaining,
         "percent_eliminated": 100.0 * (STARTING_FIGHTERS - remaining) / STARTING_FIGHTERS,

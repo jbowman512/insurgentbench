@@ -17,7 +17,10 @@ def test_no_order_campaign_finishes_after_twelve_weeks():
     for _ in range(12):
         e.end_week(notebook="No orders.")
     assert e.finished and e.state.day == 84
-    assert e.final_summary()["insurgents_remaining"] > 200
+    summary = e.final_summary()
+    assert summary["status"] == "failed"
+    assert summary["status_detail"] == "kpi_floor"
+    assert summary["insurgents_remaining"] > 200
     with pytest.raises(RuntimeError):
         e.end_week()
     assert len(e.state.history) == 12 and len(e.state.snapshots) == 3

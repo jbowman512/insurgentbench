@@ -496,6 +496,7 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
             add_civilian_deaths(state, district.id, n)
             change_standing(state, -coeffs.mass_casualty_standing_drop)
             network.used_mass_casualty = True
+            state.mass_casualty_succeeded = True
             district.support = min(1.0, district.support + coeffs.mass_casualty_support_gain)
         district.incident_week = state.week
         add_echo(

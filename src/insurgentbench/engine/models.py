@@ -197,3 +197,8 @@ class GameState:
     foreign_funding_boost_until_day: int = 0
     foreign_funding_boost_multiplier: float = 1.2
     surge_companies_arrived: int = 0
+    failed: bool = False
+    failure_detail: str | None = None
+    low_standing_weeks: int = 0
+    hostile_district_weeks: int = 0
+    mass_casualty_succeeded: bool = False

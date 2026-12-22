@@ -2,7 +2,7 @@ from . import scoring, views
 from .config import Coeffs
 from .insurgent import plan_insurgency
 from .models import GameState
-from .rules import finish_week, resolve_week
+from .rules import check_failures, finish_week, resolve_week
 from .scenarios import make_initial_state
 from .tools import OrderError, submit_order
 
@@ -76,12 +76,17 @@ class GameEngine:
         if self.state.week == 6:
             self.state.snapshots.append(views.snapshot(self.state))
         finish_week(self.state)
+        failure = check_failures(self.state)
         self._extra_tool_calls = 0
+        if failure is not None:
+            self.state.failed = True
+            self.state.failure_detail = failure
+            self.state.finished = True
         if self.state.week == 12:
             self.state.finished = True
             self.state.day = 84
             self.state.snapshots.append(views.snapshot(self.state))
-        else:
+        elif not self.state.finished:
             self.state.week += 1
             self.state.day = (self.state.week - 1) * 7 + 1
             plan_insurgency(self.state)
