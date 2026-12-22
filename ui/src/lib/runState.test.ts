@@ -196,6 +196,51 @@ describe("run state reducer", () => {
     expect(selectKpi(state)).toMatchObject({ costUsd: 0.00002, costKnown: true, tokens: 15 });
   });
 
+  it("keeps unknown token values null", () => {
+    const nullSummary = hydrateRun({
+      run,
+      latest_state: null,
+      summary: { status: "valid", history: [], echo_log: [], tokens: null, cost_usd: null, tool_calls: 0 },
+    });
+    expect(nullSummary.totals).toMatchObject({
+      input_tokens: null,
+      output_tokens: null,
+      cache_read_tokens: null,
+    });
+    expect(selectKpi(nullSummary).tokens).toBeNull();
+
+    const missingSummary = hydrateRun({
+      run,
+      latest_state: null,
+      summary: { status: "valid", history: [], echo_log: [], cost_usd: null, tool_calls: 0 },
+    });
+    expect(missingSummary.totals?.input_tokens).toBeNull();
+    expect(selectKpi(missingSummary).tokens).toBeNull();
+
+    let state = hydrateRun({ run, latest_state: null, summary: null });
+    state = applyStreamEvent(state, {
+      event: "totals",
+      data: { input_tokens: null, output_tokens: null, cache_read_tokens: "bad", cost_usd: null, cost_known: false, tool_calls: 0 },
+    });
+    expect(state.totals).toMatchObject({
+      input_tokens: null,
+      output_tokens: null,
+      cache_read_tokens: null,
+    });
+    expect(selectKpi(state).tokens).toBeNull();
+
+    state = applyStreamEvent(state, {
+      event: "totals",
+      data: { input_tokens: 10, output_tokens: null, cache_read_tokens: 5, cost_usd: null, cost_known: false, tool_calls: 2 },
+    });
+    expect(state.totals).toMatchObject({
+      input_tokens: 10,
+      output_tokens: null,
+      cache_read_tokens: 5,
+    });
+    expect(selectKpi(state).tokens).toBe(15);
+  });
+
   it("keeps missing summary percent eliminated null and follows run status rules", () => {
     const history = [
       { week: 1, insurgents: 190, support_mean: 0.5, standing: 50, budget: 300000, political_capital: 40, civilian_deaths: 0, friendly_deaths: 0 },

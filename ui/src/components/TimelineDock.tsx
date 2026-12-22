@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { seriesData, weekReadout } from "../lib/timeline";
 import type { TimelineSeries, WeekReadout } from "../lib/timeline";
 import type { RunViewState } from "../lib/types";
@@ -209,14 +209,15 @@ function WeekReadoutView({ state, week }: { state: RunViewState; week: number })
 
 export function TimelineDock({ state }: { state: RunViewState }) {
   const [series, setSeries] = useState<TimelineSeries>("insurgents");
-  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{
+    runId: string | null;
+    week: number;
+  } | null>(null);
   const runId = state.run?.id ?? null;
 
-  useEffect(() => {
-    setSelectedWeek(null);
-  }, [runId]);
-
   const currentWeek = currentWeekFor(state);
+  const selectedWeek =
+    selection !== null && selection.runId === runId ? selection.week : null;
   const effectiveWeek = selectedWeek ?? currentWeek;
   const seriesLabel =
     SERIES_TABS.find((tab) => tab.key === series)?.label ?? series;
@@ -438,7 +439,7 @@ export function TimelineDock({ state }: { state: RunViewState }) {
                   type="button"
                   aria-label={`W${week}`}
                   aria-pressed={active}
-                  onClick={() => setSelectedWeek(week)}
+                  onClick={() => setSelection({ runId, week })}
                   className={
                     active
                       ? "border border-ops-amber bg-ops-amber px-0.5 py-0.5 text-[8px] font-bold text-[#171a12]"

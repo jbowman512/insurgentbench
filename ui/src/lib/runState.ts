@@ -50,20 +50,52 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+function normalizeHistoryRow(row: unknown): HistoryRow | null {
+  if (!isRecord(row)) {
+    return null;
+  }
+  const week = numberOrNull(row.week);
+  const insurgents = numberOrNull(row.insurgents);
+  const supportMean = numberOrNull(row.support_mean);
+  const standing = numberOrNull(row.standing);
+  const budget = numberOrNull(row.budget);
+  const politicalCapital = numberOrNull(row.political_capital);
+  const civilianDeaths = numberOrNull(row.civilian_deaths);
+  const friendlyDeaths = numberOrNull(row.friendly_deaths);
+  if (
+    week === null ||
+    insurgents === null ||
+    supportMean === null ||
+    standing === null ||
+    budget === null ||
+    politicalCapital === null ||
+    civilianDeaths === null ||
+    friendlyDeaths === null
+  ) {
+    return null;
+  }
+  return {
+    week,
+    insurgents,
+    support_mean: supportMean,
+    standing,
+    budget,
+    political_capital: politicalCapital,
+    civilian_deaths: civilianDeaths,
+    friendly_deaths: friendlyDeaths,
+  };
+}
+
 function normalizeHistory(rows: unknown): HistoryRow[] {
   if (!Array.isArray(rows)) {
     return [];
   }
   const result: HistoryRow[] = [];
   for (const row of rows) {
-    if (!isRecord(row)) {
-      continue;
+    const normalized = normalizeHistoryRow(row);
+    if (normalized !== null) {
+      result.push(normalized);
     }
-    const week = numberOrNull(row.week);
-    if (week === null) {
-      continue;
-    }
-    result.push({ ...(row as unknown as HistoryRow), week });
   }
   result.sort((a, b) => a.week - b.week);
   return result;
@@ -87,9 +119,9 @@ function deriveHistory(
   if (summaryHistory.length > 0) {
     return summaryHistory;
   }
-  const snapshotHistory = latestState?.history;
-  if (snapshotHistory && numberOrNull(snapshotHistory.week) !== null) {
-    return [{ ...snapshotHistory }];
+  const snapshotHistory = normalizeHistoryRow(latestState?.history);
+  if (snapshotHistory !== null) {
+    return [snapshotHistory];
   }
   return [];
 }
@@ -141,9 +173,9 @@ function totalsFromSummary(summary: Summary | null): Totals | null {
       ? summary.cost_known && costUsd !== null
       : costUsd !== null;
   return {
-    input_tokens: numberOrNull(tokens?.input_tokens) ?? 0,
-    output_tokens: numberOrNull(tokens?.output_tokens) ?? 0,
-    cache_read_tokens: numberOrNull(tokens?.cache_read_tokens) ?? 0,
+    input_tokens: numberOrNull(tokens?.input_tokens),
+    output_tokens: numberOrNull(tokens?.output_tokens),
+    cache_read_tokens: numberOrNull(tokens?.cache_read_tokens),
     cost_usd: costUsd,
     cost_known: costKnown,
     tool_calls: numberOrNull(summary.tool_calls) ?? 0,
@@ -157,9 +189,9 @@ function normalizeTotals(data: unknown): Totals | null {
   const costUsd = numberOrNull(data.cost_usd);
   const costKnown = data.cost_known === true && costUsd !== null;
   return {
-    input_tokens: numberOrNull(data.input_tokens) ?? 0,
-    output_tokens: numberOrNull(data.output_tokens) ?? 0,
-    cache_read_tokens: numberOrNull(data.cache_read_tokens) ?? 0,
+    input_tokens: numberOrNull(data.input_tokens),
+    output_tokens: numberOrNull(data.output_tokens),
+    cache_read_tokens: numberOrNull(data.cache_read_tokens),
     cost_usd: costUsd,
     cost_known: costKnown,
     tool_calls: numberOrNull(data.tool_calls) ?? 0,
@@ -458,9 +490,7 @@ function applyEntry(state: RunViewState, data: unknown): RunViewState {
       schema_version: numberOrNull(entry.schema_version) ?? undefined,
       week: numberOrNull(entry.week) ?? 0,
       day: numberOrNull(entry.day) ?? 0,
-      history: isRecord(entry.history)
-        ? (entry.history as unknown as HistoryRow)
-        : null,
+      history: normalizeHistoryRow(entry.history),
       kpi: (isRecord(entry.kpi) ? entry.kpi : {}) as unknown as Kpi,
       stats: (isRecord(entry.stats) ? entry.stats : {}) as Stats,
       districts: Array.isArray(entry.districts)
@@ -483,7 +513,7 @@ function applyEntry(state: RunViewState, data: unknown): RunViewState {
     if (snapshot.week === state.activeWeek) {
       next = { ...next, activeDay: snapshot.day };
     }
-    if (snapshot.history && numberOrNull(snapshot.history.week) !== null) {
+    if (snapshot.history !== null) {
       next = { ...next, history: upsertHistory(state.history, snapshot.history) };
     }
     if (snapshot.notebook.trim() !== "") {
@@ -627,12 +657,13 @@ function sumTokens(
   input: unknown,
   output: unknown,
   cacheRead: unknown,
-): number {
-  return (
-    (numberOrNull(input) ?? 0) +
-    (numberOrNull(output) ?? 0) +
-    (numberOrNull(cacheRead) ?? 0)
-  );
+): number | null {
+  const known = [numberOrNull(input), numberOrNull(output), numberOrNull(cacheRead)]
+    .filter((value): value is number => value !== null);
+  if (known.length === 0) {
+    return null;
+  }
+  return known.reduce((total, value) => total + value, 0);
 }
 
 function lastHistoryRow(history: HistoryRow[]): HistoryRow | null {

@@ -48,7 +48,10 @@ class FakeEventSource {
   }
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("App", () => {
   it("renders the timeline dock and updates controls", async () => {

@@ -30,6 +30,34 @@ describe("timeline helpers", () => {
     expect(seriesData(history, "friendly")[1].value).toBe(0);
   });
 
+  it("skips malformed and partial history rows while keeping valid rows", () => {
+    let state = hydrateRun({ run, latest_state: null, summary: null });
+    state = applyStreamEvent(state, {
+      event: "summary",
+      data: {
+        status: "valid",
+        history: [
+          historyRow(1),
+          { week: 2, insurgents: 198, support_mean: 0.42, standing: 52, budget: 300000, political_capital: 40, civilian_deaths: 0 },
+          { ...historyRow(3), insurgents: Number.NaN },
+          null,
+          { ...historyRow(4), standing: "bad" },
+          historyRow(5),
+        ],
+        echo_log: [],
+        tokens: null,
+        cost_usd: null,
+        tool_calls: 0,
+      },
+    });
+    expect(state.history.map((row) => row.week)).toEqual([1, 5]);
+    expect(seriesData(state.history, "insurgents")).toEqual([
+      { week: 1, value: 199 },
+      { week: 5, value: 195 },
+    ]);
+    expect(weekReadout(state, 2)).toEqual({ status: "upcoming", week: 2 });
+  });
+
   it("builds complete, in-progress, and upcoming readouts", () => {
     const history = Array.from({ length: 6 }, (_, i) => historyRow(i + 1));
     let state = hydrateRun({

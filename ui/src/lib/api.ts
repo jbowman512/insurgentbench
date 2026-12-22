@@ -38,10 +38,17 @@ export function openRunStream(
   for (const name of STREAM_EVENTS) {
     source.addEventListener(name, (rawEvent) => {
       const message = rawEvent as MessageEvent;
+      const rawData =
+        typeof message.data === "string" && message.data.length > 0
+          ? message.data
+          : null;
+      if (name === "error" && rawData === null) {
+        return;
+      }
       let data: unknown = null;
-      if (typeof message.data === "string" && message.data.length > 0) {
+      if (rawData !== null) {
         try {
-          data = JSON.parse(message.data);
+          data = JSON.parse(rawData);
         } catch {
           data = null;
         }

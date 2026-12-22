@@ -100,9 +100,9 @@ export interface StateSnapshot {
 }
 
 export interface Totals {
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
   cost_usd: number | null;
   cost_known: boolean;
   tool_calls: number;

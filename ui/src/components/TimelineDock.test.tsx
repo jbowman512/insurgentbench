@@ -90,5 +90,18 @@ describe("TimelineDock", () => {
     expect(
       screen.getByTestId("selected-week-marker").getAttribute("data-week"),
     ).toBe("2");
+    expect(screen.getByTestId("week-readout").textContent).toContain("WEEK 02");
+    expect(
+      screen.getByRole("button", { name: "W2" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "W9" }));
+    expect(
+      screen.getByTestId("selected-week-marker").getAttribute("data-week"),
+    ).toBe("9");
+    rerender(<TimelineDock state={state2} />);
+    expect(
+      screen.getByTestId("selected-week-marker").getAttribute("data-week"),
+    ).toBe("9");
   });
 });

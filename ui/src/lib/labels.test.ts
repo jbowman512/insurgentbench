@@ -63,6 +63,16 @@ describe("tool labels", () => {
     expect(formatToolArgs({ district: "toString" }, {})).toBe("toString");
   });
 
+  it("formats edge-case argument values", () => {
+    expect(formatToolArgs({ note: null })).toBe("unknown");
+    expect(formatToolArgs({ note: undefined })).toBe("unknown");
+    expect(formatToolArgs({ count: 42, flag: false })).toBe("42 · false");
+    expect(formatToolArgs({ obj: { a: 1 }, list: [1, "x"] })).toBe(
+      '{"a":1} · [1,"x"]',
+    );
+    expect(formatToolArgs({ district: "D9" }, { D6: "Eastwatch" })).toBe("D9");
+  });
+
   it("formats project kinds with human labels", () => {
     expect(formatKind("seeds_tools")).toBe("seeds and tools");
     expect(formatKind("cash_for_work")).toBe("cash for work");
