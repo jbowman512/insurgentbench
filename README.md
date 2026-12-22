@@ -80,7 +80,7 @@ deploy_patrol district=D1 companies=2 posture=protect
 
 ## Watch a run
 
-The watcher UI shows a run while the model is active. It is an observer view and does not accept orders.
+The watcher UI shows a run while the model is active. It is an observer view and does not accept orders. The watcher server uses only the Python standard library and does not need API keys.
 
 Build the UI once from the repository root:
 
@@ -97,7 +97,7 @@ Start a run with `insurgentbench run`. Then start the watcher:
 insurgentbench ui --results results --ui-dist ui/dist --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/` in a browser.
+Open `http://127.0.0.1:8765/` in a browser. Use `--port` to select another port.
 
 ## Submit a result
 
@@ -139,9 +139,11 @@ src/insurgentbench/engine/     state, rules, tools, events, scenarios, scoring
 src/insurgentbench/agents/     providers, loop, prompts, cost, verify
 src/insurgentbench/baselines/  scripted policies
 src/insurgentbench/sitegen/    static site builder
+src/insurgentbench/watcher/    local watcher server and stream code
 src/insurgentbench/cli.py      command line interface
 src/insurgentbench/human.py    terminal play mode
 site/                          templates and static assets
+ui/                            watcher UI source and browser tests
 configs/                       example run configuration files
 tests/                         test suite
 results/                       published runs and baselines
