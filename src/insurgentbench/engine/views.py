@@ -1,6 +1,7 @@
+import dataclasses
 import math
 
-from .config import TOTAL_DAYS, TRIBAL_PAYMENT_COST
+from .config import STARTING_FIGHTERS, TOTAL_DAYS, TRIBAL_PAYMENT_COST
 from .models import Cell, GameState
 
 
@@ -144,8 +145,8 @@ def _echo_lines(state: GameState) -> list[str]:
     return lines
 
 
-def _threat_lines(state: GameState) -> list[str]:
-    lines = []
+def threat_entries(state: GameState) -> list[dict]:
+    entries = []
     for attack in state.planned_attacks:
         if not _within_next_week(attack.day, state):
             continue
@@ -154,11 +155,22 @@ def _threat_lines(state: GameState) -> list[str]:
         if district.intel < threshold:
             continue
         confidence = _confidence_label(district.intel)
-        lines.append(
-            f"Threat: attack likely in {district.id} ({district.name}) on {attack.target_kind}; "
-            f"confidence {confidence}."
+        entries.append(
+            {
+                "district_id": district.id,
+                "target_kind": attack.target_kind,
+                "confidence": confidence,
+                "text": (
+                    f"Threat: attack likely in {district.id} ({district.name}) on "
+                    f"{attack.target_kind}; confidence {confidence}."
+                ),
+            }
         )
-    return lines
+    return entries
+
+
+def _threat_lines(state: GameState) -> list[str]:
+    return [item["text"] for item in threat_entries(state)]
 
 
 def _world_lines(state: GameState) -> list[str]:
@@ -314,6 +326,80 @@ def weekly_report_text(state: GameState) -> str:
     ]
     lines.extend(f"- {line}" for line in echo) if echo else lines.append("- none")
     return "\n".join(lines)
+
+
+def ui_kpi(state: GameState) -> dict:
+    insurgents_remaining = sum(cell.strength for cell in state.cells.values())
+    support_mean = (
+        sum(district.support for district in state.districts.values()) / len(state.districts)
+        if state.districts
+        else 0.0
+    )
+    return {
+        "insurgents_remaining": insurgents_remaining,
+        "percent_eliminated": 100
+        * (STARTING_FIGHTERS - insurgents_remaining)
+        / STARTING_FIGHTERS,
+        "support_mean": support_mean,
+        "standing": state.standing,
+        "budget": state.budget,
+        "political_capital": state.political_capital,
+        "companies_ready": sum(1 for c in state.companies if c.busy_until_day < state.day),
+        "companies_total": len(state.companies),
+        "civilian_deaths": state.stats.civilian_deaths,
+        "friendly_deaths": state.stats.friendly_deaths,
+    }
+
+
+def state_snapshot(state: GameState, week: int, day: int) -> dict:
+    districts = []
+    for district in sorted(state.districts.values(), key=lambda d: d.id):
+        if district.isr_until_day >= state.day:
+            isr_weeks = math.ceil((district.isr_until_day - state.day + 1) / 7)
+        else:
+            isr_weeks = 0
+        districts.append(
+            {
+                "id": district.id,
+                "name": district.name,
+                "terrain": district.terrain,
+                "majority_group": district.majority_group,
+                "population": district.population,
+                "support": district.support,
+                "police": district.police,
+                "admin_presence": district.admin_presence,
+                "economy": district.economy,
+                "isr_weeks": isr_weeks,
+                "checkpoint": district.checkpoint,
+                "wall": district.wall,
+                "tribal_deal": district.tribal_deal,
+                "projects": _district_projects(state, district.id),
+            }
+        )
+    cells = [
+        {
+            "id": cell.id,
+            "network_id": cell.network_id,
+            "district_id": cell.district_id,
+            "strength": cell.strength,
+            "mode": cell.mode,
+        }
+        for cell in sorted(state.cells.values(), key=lambda c: c.id)
+    ]
+    return {
+        "type": "state_snapshot",
+        "schema_version": 1,
+        "week": week,
+        "day": day,
+        "history": state.history[-1] if state.history else None,
+        "kpi": ui_kpi(state),
+        "stats": dataclasses.asdict(state.stats),
+        "districts": districts,
+        "cells": cells,
+        "threats": threat_entries(state),
+        "echo": _echo_lines(state),
+        "notebook": state.notebook,
+    }
 
 
 def snapshot(state: GameState) -> dict:

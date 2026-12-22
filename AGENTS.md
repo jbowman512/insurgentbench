@@ -31,9 +31,11 @@ insurgentbench build-site --results results --out site/dist --site site
 - `src/insurgentbench/agents/` holds providers, prompts, cost, loop, and verification.
 - `src/insurgentbench/baselines/` holds scripted policies.
 - `src/insurgentbench/sitegen/` holds the static site builder.
+- `src/insurgentbench/watcher/` holds the local watcher server and stream code.
 - `src/insurgentbench/cli.py` holds the command line interface.
 - `src/insurgentbench/human.py` holds terminal play mode.
 - `site/` holds templates and static assets.
+- `ui/` holds the watcher UI source and browser tests.
 - `configs/` holds example run configuration files.
 - `tests/` holds pytest tests.
 - `docs/` holds user docs and design records.
