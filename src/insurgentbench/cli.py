@@ -243,10 +243,14 @@ def _command_baseline(args) -> int:
         "sensitivity": sensitivity,
     }
     (out_dir / "summary.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print("policy seed insurgents_remaining")
+    print("policy seed status detail insurgents_remaining")
     for policy, rows in results.items():
         for row in rows:
-            print(f"{policy} {row['seed']} {row['insurgents_remaining']}")
+            detail = row.get("status_detail") or "-"
+            print(
+                f"{policy} {row['seed']} {row['status']} {detail} "
+                f"{row['insurgents_remaining']}"
+            )
     return 0
 
 

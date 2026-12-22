@@ -31,13 +31,21 @@ class ScriptedProvider:
         )
 
 
-def test_cli_baseline_writes_summary(tmp_path):
+def test_cli_baseline_writes_summary(tmp_path, capsys):
     code = main(["baseline", "--out", str(tmp_path), "--seeds", "101"])
     assert code == 0 and (tmp_path / "summary.json").exists()
     data = json.loads((tmp_path / "summary.json").read_text())
     assert data["seeds"] == [101] and data["scale"] == 1.0
     assert set(data["results"]) == {"do_nothing", "max_force", "aid_only", "balanced"}
     assert all(len(rows) == 1 for rows in data["results"].values())
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[0] == "policy seed status detail insurgents_remaining"
+    rows = [line.split() for line in lines[1:]]
+    assert len(rows) == 4 and all(len(row) == 5 for row in rows)
+    by_policy = {row[0]: row for row in rows}
+    assert by_policy["do_nothing"][2:4] == ["failed", "mass_casualty_attack"]
+    assert by_policy["balanced"][2:4] == ["valid", "-"]
+    assert all(row[4].isdigit() for row in rows)
 
 
 def test_cli_run_with_monkeypatched_provider(tmp_path, monkeypatch):
