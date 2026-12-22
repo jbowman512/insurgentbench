@@ -2,6 +2,7 @@ import json
 
 from insurgentbench.agents.loop import RunSettings, model_slug, run_episode
 from insurgentbench.agents.providers import ProviderError, ProviderResponse, ToolCall
+from insurgentbench.agents.verify import verify_run
 
 USAGE = {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0}
 
@@ -175,6 +176,63 @@ class InvalidArgProvider:
                 stop_reason="tool_calls",
             )
         return ProviderResponse(text="Week done.", tool_calls=[], usage=USAGE, stop_reason="stop")
+
+
+class BatchLimitProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id=f"c{index}",
+                        name="brief_legislature",
+                        arguments={"focus": "progress"},
+                    )
+                    for index in range(1, 5)
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_limit_hit_batch_writes_result_for_each_call(tmp_path):
+    summary = run_episode(
+        101,
+        BatchLimitProvider(),
+        RunSettings(provider="fake", model="m", max_tool_calls_per_week=2),
+        tmp_path,
+    )
+    assert summary["status"] == "valid"
+    assert summary["tool_calls"] == 4
+    lines = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    results = [entry for entry in lines if entry["type"] == "tool_result"]
+    assert [entry["tool_call_id"] for entry in results] == ["c1", "c2", "c3", "c4"]
+    assert [entry["result"].get("error") for entry in results] == [
+        None,
+        None,
+        "tool_call_limit",
+        "tool_call_limit",
+    ]
+    week_one_ends = [
+        entry
+        for entry in lines
+        if entry["type"] == "end_week" and entry["week"] == 1
+    ]
+    assert len(week_one_ends) == 1
+    assert week_one_ends[0]["week_end_reason"] == "tool_call_limit"
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
 
 
 def test_invalid_tool_arguments_return_error_and_run_continues(tmp_path):

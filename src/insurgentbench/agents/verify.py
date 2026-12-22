@@ -7,7 +7,32 @@ from insurgentbench.agents.prompts import prompt_hash
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 
 _LIMIT_ERROR = {"ok": False, "error": "tool_call_limit"}
+_LEGACY_INVALID_ARGUMENT = re.compile(r"^Invalid argument: ([A-Za-z0-9_]+)\.$")
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _legacy_result_matches(recorded, replayed) -> bool:
+    if not isinstance(recorded, dict) or set(recorded) != {"ok", "error"}:
+        return False
+    if recorded.get("ok") is not False:
+        return False
+    recorded_error = recorded.get("error")
+    if not isinstance(recorded_error, str):
+        return False
+    if not isinstance(replayed, dict) or replayed.get("ok") is not False:
+        return False
+    replayed_error = replayed.get("error")
+    if not isinstance(replayed_error, str):
+        return False
+    if recorded_error == "Unknown district.":
+        return replayed_error.startswith(
+            "Invalid argument: district. Use one of:"
+        ) or replayed_error.startswith("Unknown district '")
+    match = _LEGACY_INVALID_ARGUMENT.match(recorded_error)
+    if match is None:
+        return False
+    prefix = f"Invalid argument: {match.group(1)}. Use one of:"
+    return replayed_error.startswith(prefix)
 
 
 def _validate_settings(summary: dict) -> tuple[dict | None, str | None]:
@@ -131,7 +156,9 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 continue
             except (TypeError, ValueError, KeyError, RuntimeError):
                 return False, f"replay error at line {line_no}"
-            if replayed != entry.get("result"):
+            if replayed != entry.get("result") and not _legacy_result_matches(
+                entry.get("result"), replayed
+            ):
                 return False, f"tool result mismatch at line {line_no}"
         elif kind == "end_week":
             notebook = (

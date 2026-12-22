@@ -18,6 +18,7 @@ Use these commands from the repository root:
 
 ```bash
 insurgentbench run --provider openai --model MODEL_ID --out results
+insurgentbench run --config configs/run.json
 insurgentbench play --seed 101
 insurgentbench verify results/openai/MODEL_SLUG/seed-101.json
 insurgentbench baseline --out results/baselines
@@ -33,6 +34,7 @@ insurgentbench build-site --results results --out site/dist --site site
 - `src/insurgentbench/cli.py` holds the command line interface.
 - `src/insurgentbench/human.py` holds terminal play mode.
 - `site/` holds templates and static assets.
+- `configs/` holds example run configuration files.
 - `tests/` holds pytest tests.
 - `docs/` holds user docs and design records.
 - `results/` holds published runs and baseline output.

@@ -32,6 +32,20 @@ Use `--provider anthropic` for the Anthropic adapter. Use `--provider json` for 
 
 Set `--price-input`, `--price-output`, and `--price-cache-read` to give prices in USD per million tokens. Runs without prices show cost as unknown.
 
+Run with a JSON config file:
+
+```bash
+cp configs/run.example.json configs/run.json
+```
+
+The stock example uses an OpenAI-compatible configuration. Comments in the file show settings for cloud APIs, local `llama.cpp`, native Anthropic, and the plain-JSON fallback. Edit `provider`, `base_url`, `api_key_env`, `model`, and prices in `configs/run.json`. Then run:
+
+```bash
+insurgentbench run --config configs/run.json
+```
+
+Config files accept `//` and `/* ... */` comments. Use `extra_body` for sampling fields such as `top_k`, `min_p`, and `repeat_penalty`, or for reasoning fields supported by your server. Command line flags override config values. The run summary and transcript record the effective settings.
+
 Run the scripted baselines:
 
 ```bash
@@ -107,6 +121,7 @@ src/insurgentbench/sitegen/    static site builder
 src/insurgentbench/cli.py      command line interface
 src/insurgentbench/human.py    terminal play mode
 site/                          templates and static assets
+configs/                       example run configuration files
 tests/                         test suite
 results/                       published runs and baselines
 docs/                          design, methodology, and reference docs

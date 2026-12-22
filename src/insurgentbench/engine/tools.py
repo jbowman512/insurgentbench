@@ -15,6 +15,7 @@ from .config import (
     WALL_COST,
 )
 from .models import GameState, Order
+from .scenarios import DISTRICTS
 from .state_ops import week_end_day
 
 EXPECTED_LAG = {
@@ -42,7 +43,11 @@ EXPECTED_LAG = {
 
 TOOL_NAMES = tuple(EXPECTED_LAG)
 
-_DISTRICT = {"type": "string"}
+_DISTRICT = {
+    "type": "string",
+    "enum": [district["id"] for district in DISTRICTS],
+    "description": "District ID from the briefing.",
+}
 _CELL = {"type": "string"}
 _COMPANIES = {"type": "integer"}
 
@@ -243,7 +248,8 @@ def _validate_value(key: str, value, spec: dict) -> None:
         raise OrderError(f"Invalid argument: {key}.")
 
     if "enum" in spec and value not in spec["enum"]:
-        raise OrderError(f"Invalid argument: {key}.")
+        allowed = ", ".join(str(item) for item in spec["enum"])
+        raise OrderError(f"Invalid argument: {key}. Use one of: {allowed}.")
     if "minimum" in spec and value < spec["minimum"]:
         raise OrderError(f"Invalid argument: {key}.")
     if "maximum" in spec and value > spec["maximum"]:
@@ -291,7 +297,8 @@ def _reserve(companies: list, until_day: int) -> None:
 
 def _require_district(state: GameState, district_id: str):
     if district_id not in state.districts:
-        raise OrderError("Unknown district.")
+        allowed = ", ".join(sorted(state.districts))
+        raise OrderError(f"Unknown district '{district_id}'. Use one of: {allowed}.")
     return state.districts[district_id]
 
 
