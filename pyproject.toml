@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "insurgentbench"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A deterministic 12-week counterinsurgency simulation benchmark"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -22,6 +22,9 @@ insurgentbench = "insurgentbench.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
