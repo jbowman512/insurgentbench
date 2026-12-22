@@ -28,19 +28,27 @@ def test_no_order_campaign_finishes_after_twelve_weeks():
 
 def test_tool_call_limit_is_thirty():
     s = GameEngine.start(101)
-    for _ in range(30):
-        s.apply_order("brief_legislature", {"focus": "progress"})
+    assert s.max_tool_calls_per_week == 30
+    s.state.week_usage["tool_points_used"] = 26
     with pytest.raises(ToolCallLimitError):
-        s.apply_order("brief_legislature", {"focus": "progress"})
+        s.apply_order("air_strike", {"district": "D1", "cell_id": "C01"})
+    assert s.state.week_usage["tool_points_used"] == 26
 
 
-def test_invalid_order_returns_error_and_does_not_change_state_hash():
+def test_invalid_order_returns_error_and_does_not_change_hash_except_spent_point():
     e = GameEngine.start(101)
     before = e.state_hash()
+    budget = e.state.budget
+    political_capital = e.state.political_capital
+    companies = [c.busy_until_day for c in e.state.companies]
     result = e.apply_order("deploy_patrol", {"district": "NOPE", "companies": 1, "posture": "presence"})
     assert result["ok"] is False
     assert e.state.order_queue == []
-    assert e.state_hash() == before
+    assert e.state.budget == budget
+    assert e.state.political_capital == political_capital
+    assert [c.busy_until_day for c in e.state.companies] == companies
+    assert e.state.week_usage["tool_points_used"] == 1
+    assert e.state_hash() != before
 
 
 def test_invalid_calls_count_toward_limit():

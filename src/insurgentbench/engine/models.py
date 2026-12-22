@@ -192,6 +192,7 @@ class GameState:
     planned_attacks: list[PlannedAttack] = field(default_factory=list)
     order_queue: list[Order] = field(default_factory=list)
     week_usage: dict = field(default_factory=fresh_week_usage)
+    tool_points_total: int = 0
     last_patrols: dict[str, dict[str, int]] = field(default_factory=dict)
     stats: Stats = field(default_factory=Stats)
     echo_log: list[EchoEntry] = field(default_factory=list)

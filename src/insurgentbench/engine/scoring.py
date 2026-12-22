@@ -34,6 +34,7 @@ def final_summary(state: GameState) -> dict:
         "support_mean": support_mean,
         "budget": state.budget,
         "political_capital": state.political_capital,
+        "tool_points_used": state.tool_points_total,
         "history": state.history,
         "snapshots": state.snapshots,
     }
