@@ -98,8 +98,12 @@ class WatcherHandler(BaseHTTPRequestHandler):
         if candidate.is_file():
             target = candidate
         else:
-            target = ui_dist / "index.html"
-            if not target.is_file():
+            try:
+                target = (ui_dist / "index.html").resolve()
+            except (OSError, ValueError):
+                self._send_json(404, {"error": "not found"})
+                return
+            if not target.is_relative_to(ui_dist) or not target.is_file():
                 self._send_json(404, {"error": "not found"})
                 return
         length = target.stat().st_size

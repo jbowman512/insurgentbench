@@ -109,9 +109,9 @@ export interface Totals {
 }
 
 export interface Tokens {
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_read_tokens: number | null;
 }
 
 export interface EchoLogEntry {

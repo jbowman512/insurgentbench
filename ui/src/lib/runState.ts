@@ -527,11 +527,20 @@ function applyEntry(state: RunViewState, data: unknown): RunViewState {
       typeof entry.status === "string" ? entry.status : state.runStatus;
     const detail =
       typeof entry.status_detail === "string" ? entry.status_detail : null;
-    const next: RunViewState = {
+    let next: RunViewState = {
       ...state,
       runStatus: status,
       statusDetail: detail,
     };
+    if (
+      state.latestState !== null &&
+      state.activeWeek !== null &&
+      state.latestState.week === state.activeWeek
+    ) {
+      next = { ...next, activeDay: state.latestState.day };
+    } else if (status === "valid" && state.activeWeek !== null) {
+      next = { ...next, activeDay: state.activeWeek * 7 };
+    }
     if (status !== "valid") {
       const text = detail ? `Run ${status}: ${detail}` : `Run ${status}`;
       return appendFeed(next, {
@@ -559,7 +568,11 @@ function applySummary(state: RunViewState, data: unknown): RunViewState {
   if (Array.isArray(summary.history)) {
     next = { ...next, history: normalizeHistory(summary.history) };
   }
-  if (Array.isArray(summary.echo_log) && summary.echo_log.length > 0) {
+  if (
+    state.latestState === null &&
+    Array.isArray(summary.echo_log) &&
+    summary.echo_log.length > 0
+  ) {
     next = { ...next, echo: echoTexts(summary) };
   }
   if (typeof summary.status === "string") {

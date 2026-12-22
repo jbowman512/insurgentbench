@@ -1,3 +1,4 @@
+import { Shield } from "lucide-react";
 import type { RunDescriptor, RunViewState } from "../lib/types";
 
 interface CommandBarProps {
@@ -47,9 +48,9 @@ export function CommandBar({
       <div className="flex min-w-0 items-center gap-3">
         <div
           aria-hidden="true"
-          className="flex h-9 w-9 items-center justify-center border-2 border-ops-amber bg-ops-deep text-[12px] font-extrabold tracking-tight text-ops-amber shadow-[4px_4px_0_#0a0d09]"
+          className="flex h-9 w-9 items-center justify-center border-2 border-ops-amber bg-ops-deep text-ops-amber shadow-[4px_4px_0_#0a0d09]"
         >
-          IB
+          <Shield aria-hidden="true" size={20} strokeWidth={2.25} />
         </div>
         <div className="min-w-0">
           <div className="text-[9px] uppercase tracking-[0.16em] text-ops-dim">

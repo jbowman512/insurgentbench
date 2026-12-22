@@ -130,6 +130,26 @@ def test_static_files_and_path_safety(server):
     assert status in (400, 404) and b"TOP SECRET" not in body
 
 
+def test_static_fallback_index_symlink_outside_ui_dist_is_rejected(tmp_path):
+    results, ui_dist = make_fixture(tmp_path)
+    index = ui_dist / "index.html"
+    index.unlink()
+    index.symlink_to(tmp_path / "secret.txt")
+    httpd = create_server(results, ui_dist, port=0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        for path in ("/", "/some/client/path"):
+            status, headers, body = request(httpd, "GET", path)
+            assert status == 404
+            assert headers["Content-Type"].startswith("application/json")
+            assert b"TOP SECRET" not in body
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+
+
 def test_static_large_file_contents_and_length(server, tmp_path):
     payload = bytes(range(256)) * 2048
     (tmp_path / "ui_dist" / "assets" / "large.bin").write_bytes(payload)

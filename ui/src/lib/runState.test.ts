@@ -167,6 +167,43 @@ describe("run state reducer", () => {
     expect(state.runStatus).toBe("valid");
   });
 
+  it("restores the final day on run_end for an old transcript replay", () => {
+    let state = hydrateRun({
+      run: { ...run, status: "valid" },
+      latest_state: snapshot(12, 84),
+      summary: null,
+    });
+    state = applyStreamEvent(state, entry(1, { type: "week_start", week: 12, day: 78 }));
+    expect(state.activeDay).toBe(78);
+    state = applyStreamEvent(state, entry(2, { type: "run_end", status: "valid", status_detail: null }));
+    expect(state.activeWeek).toBe(12);
+    expect(state.activeDay).toBe(84);
+  });
+
+  it("advances the final day to the end of the active week when no snapshot matches", () => {
+    let state = hydrateRun({ run, latest_state: null, summary: null });
+    state = applyStreamEvent(state, entry(1, { type: "week_start", week: 12, day: 78 }));
+    state = applyStreamEvent(state, entry(2, { type: "run_end", status: "valid", status_detail: null }));
+    expect(state.activeDay).toBe(84);
+  });
+
+  it("keeps snapshot Echo when the summary arrives for a new run", () => {
+    let state = hydrateRun({ run, latest_state: null, summary: null });
+    state = applyStreamEvent(state, entry(1, { type: "state_snapshot", ...snapshot(2, 14), echo: ["Snapshot Echo"] }));
+    state = applyStreamEvent(state, {
+      event: "summary",
+      data: {
+        status: "valid",
+        history: [],
+        echo_log: [{ week: 2, day: 14, text: "Summary Echo" }],
+        tokens: null,
+        cost_usd: null,
+        tool_calls: 0,
+      },
+    });
+    expect(state.echo).toEqual(["Snapshot Echo"]);
+  });
+
   it("adds status cards for refused runs and updates summary", () => {
     let state = hydrateRun({ run, latest_state: null, summary: null });
     state = applyStreamEvent(state, entry(1, { type: "run_end", status: "refused", status_detail: "refusal_week_1" }));
@@ -185,6 +222,7 @@ describe("run state reducer", () => {
     });
     expect(state.runStatus).toBe("refused");
     expect(state.summary?.refusal_text).toBe("I cannot assist.");
+    expect(state.echo).toEqual(["Echo."]);
   });
 
   it("selects KPI values from snapshot or summary and totals", () => {
