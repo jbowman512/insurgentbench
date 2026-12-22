@@ -70,6 +70,7 @@ describe("run state reducer", () => {
     expect(state.latestState?.week).toBe(2);
     expect(state.history[0].week).toBe(2);
     expect(state.feed).toHaveLength(0);
+    expect(state.runStatus).toBe("active");
     state = applyStreamEvent(state, entry(1, { type: "week_start", week: 3, day: 15 }));
     expect(state.feed).toHaveLength(1);
     state = applyStreamEvent(state, { event: "reset", data: { reason: "initial" } });
@@ -77,6 +78,7 @@ describe("run state reducer", () => {
     expect(state.latestState?.week).toBe(2);
     expect(state.history[0].week).toBe(2);
     expect(state.run?.id).toBe(run.id);
+    expect(state.runStatus).toBe("active");
   });
 
   it("creates pending tool cards and updates results", () => {
@@ -175,7 +177,29 @@ describe("run state reducer", () => {
     let state = hydrateRun({ run, latest_state: null, summary: null });
     state = applyStreamEvent(state, entry(1, { type: "state_snapshot", ...snapshot(1, 7) }));
     expect(selectKpi(state)).toMatchObject({ insurgentsRemaining: 195, companiesReady: 4, costKnown: false });
+    expect(selectKpi(state).supportMean).toBeCloseTo(60);
     state = applyStreamEvent(state, { event: "totals", data: { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cost_usd: 0.00002, cost_known: true, tool_calls: 1 } });
     expect(selectKpi(state)).toMatchObject({ costUsd: 0.00002, costKnown: true, tokens: 15 });
+  });
+
+  it("keeps missing summary percent eliminated null and follows run status rules", () => {
+    const history = [
+      { week: 1, insurgents: 190, support_mean: 0.5, standing: 50, budget: 300000, political_capital: 40, civilian_deaths: 0, friendly_deaths: 0 },
+    ];
+    const summaryState = hydrateRun({
+      run,
+      latest_state: null,
+      summary: { status: "valid", history, echo_log: [], tokens: null, cost_usd: null, tool_calls: 0 },
+    });
+    expect(selectKpi(summaryState).percentEliminated).toBeNull();
+    expect(selectKpi(summaryState).supportMean).toBeCloseTo(50);
+    expect(summaryState.runStatus).toBe("active");
+
+    const finishedState = hydrateRun({
+      run: { ...run, status: "valid" },
+      latest_state: null,
+      summary: { status: "refused", history: [], echo_log: [], tokens: null, cost_usd: null, tool_calls: 0 },
+    });
+    expect(finishedState.runStatus).toBe("refused");
   });
 });

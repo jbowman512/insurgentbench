@@ -20,6 +20,7 @@ export interface CompleteWeekReadout {
   dayStart: number;
   dayEnd: number;
   insurgents: number;
+  /** Support mean in percent (0-100). */
   supportMean: number;
   civilianDeaths: number;
   friendlyDeaths: number;
@@ -39,6 +40,7 @@ export interface InProgressWeekReadout {
   toolCalls: number;
   rejectedCalls: number;
   budget: number | null;
+  /** Support mean in percent (0-100). */
   supportMean: number | null;
 }
 

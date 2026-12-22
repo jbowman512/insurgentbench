@@ -40,12 +40,20 @@ describe("timeline helpers", () => {
     state = applyStreamEvent(state, { event: "entry", data: { seq: 1, entry: { type: "week_start", week: 7, day: 43 } } });
     state = applyStreamEvent(state, { event: "entry", data: { seq: 2, entry: { type: "tool_result", week: 7, tool_call_id: "c1", result: { ok: true } } } });
     state = applyStreamEvent(state, { event: "entry", data: { seq: 3, entry: { type: "tool_result", week: 7, tool_call_id: "c2", result: { ok: false, error: "x" } } } });
-    expect(weekReadout(state, 6)).toMatchObject({
+    const complete = weekReadout(state, 6);
+    expect(complete).toMatchObject({
       status: "complete", week: 6, dayStart: 36, dayEnd: 42, insurgents: 194, friendlyDeaths: 3, toolCalls: 0,
     });
-    expect(weekReadout(state, 7)).toMatchObject({
+    if (complete.status === "complete") {
+      expect(complete.supportMean).toBeCloseTo(46);
+    }
+    const current = weekReadout(state, 7);
+    expect(current).toMatchObject({
       status: "in_progress", week: 7, day: 43, daysLeft: 41, toolCalls: 2, rejectedCalls: 1,
     });
+    if (current.status === "in_progress") {
+      expect(current.supportMean).toBeCloseTo(46);
+    }
     expect(weekReadout(state, 8)).toEqual({ status: "upcoming", week: 8 });
   });
 });

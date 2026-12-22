@@ -21,6 +21,7 @@ import type {
 export interface KpiView {
   insurgentsRemaining: number | null;
   percentEliminated: number | null;
+  /** Support mean in percent (0-100). */
   supportMean: number | null;
   companiesReady: number | null;
   companiesTotal: number | null;
@@ -169,8 +170,8 @@ function baselineRunStatus(
   run: RunDescriptor | null,
   summary: Summary | null,
 ): string {
-  if (run && run.status !== "active") {
-    return run.status;
+  if (run && run.status === "active") {
+    return "active";
   }
   if (summary && typeof summary.status === "string") {
     return summary.status;
@@ -669,7 +670,8 @@ export function selectKpi(state: RunViewState): KpiView {
       : {};
     insurgentsRemaining = numberOrNull(kpi.insurgents_remaining);
     percentEliminated = numberOrNull(kpi.percent_eliminated);
-    supportMean = numberOrNull(kpi.support_mean);
+    const supportRaw = numberOrNull(kpi.support_mean);
+    supportMean = supportRaw === null ? null : supportRaw * 100;
     companiesReady = numberOrNull(kpi.companies_ready);
     companiesTotal = numberOrNull(kpi.companies_total);
     budget = numberOrNull(kpi.budget);
@@ -687,15 +689,11 @@ export function selectKpi(state: RunViewState): KpiView {
     insurgentsRemaining =
       numberOrNull(summary?.insurgents_remaining) ??
       numberOrNull(lastRow?.insurgents);
-    const summaryPercent = numberOrNull(summary?.percent_eliminated);
-    if (summaryPercent !== null) {
-      percentEliminated = summaryPercent;
-    } else if (insurgentsRemaining !== null) {
-      percentEliminated = (100 * (200 - insurgentsRemaining)) / 200;
-    }
-    supportMean =
+    percentEliminated = numberOrNull(summary?.percent_eliminated);
+    const supportRaw =
       numberOrNull(summary?.support_mean) ??
       numberOrNull(lastRow?.support_mean);
+    supportMean = supportRaw === null ? null : supportRaw * 100;
     standing =
       numberOrNull(summary?.standing) ?? numberOrNull(lastRow?.standing);
     budget = numberOrNull(lastRow?.budget);
