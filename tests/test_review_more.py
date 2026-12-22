@@ -335,6 +335,27 @@ def test_site_has_replay_chart_echo_and_methodology_tools(tmp_path):
     assert "deploy_patrol" in methodology and "Submission rules" in methodology
 
 
+def test_site_community_failed_only_model_stays_on_community_table(tmp_path):
+    from insurgentbench.sitegen.build import aggregate, build_site, load_results
+
+    results = tmp_path / "results"
+    _write_site_run(results, "community", "c1", 101, kpi=180, status="failed")
+    agg = aggregate(load_results(results))
+    assert len(agg) == 1
+    assert agg[0]["source"] == "community"
+    assert agg[0]["valid"] == 0 and agg[0]["failed"] == 1
+    assert agg[0]["median_failed"] is True and agg[0]["median_kpi"] == 180
+    out = tmp_path / "site-out"
+    build_site(results, out, site_dir=__import__("pathlib").Path("site"))
+    index = (out / "index.html").read_text()
+    start = index.index('id="community"')
+    end = index.index("</table>", start)
+    community = index[start:end]
+    assert "C1" in community
+    assert "FAILED" in community
+    assert "Failed runs" in community
+
+
 class ProtocolErrorProvider:
     def __init__(self):
         self.calls = 0

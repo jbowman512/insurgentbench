@@ -7,7 +7,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from insurgentbench.agents.prompts import _TOOL_COST_TEXT
-from insurgentbench.engine.config import OFFICIAL_SEEDS
+from insurgentbench.engine.config import OFFICIAL_SEEDS, STARTING_FIGHTERS
 from insurgentbench.engine.tools import tool_schemas
 
 _SAFE_COMPONENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -96,12 +96,36 @@ def aggregate(rows: list[dict]) -> list[dict]:
             if row.get("status") == "valid"
             and row.get("insurgents_remaining") is not None
         ]
-        kpis = [row["insurgents_remaining"] for row in valid]
-        percents = [
-            row["percent_eliminated"]
-            for row in valid
-            if row.get("percent_eliminated") is not None
-        ]
+        failed = [row for row in eligible if row.get("status") == "failed"]
+        scored: list[tuple[int, float]] = []
+        for row in eligible:
+            status = row.get("status")
+            kpi = row.get("insurgents_remaining")
+            if status not in ("valid", "failed") or kpi is None:
+                continue
+            scored.append((0 if status == "valid" else 1, kpi))
+        scored.sort(key=lambda pair: (pair[0], pair[1]))
+        median_kpi = None
+        median_failed = False
+        if scored:
+            middle = len(scored) // 2
+            if len(scored) % 2 == 1:
+                failed_rank, median_kpi = scored[middle]
+                median_failed = failed_rank == 1
+            else:
+                left_rank, left_kpi = scored[middle - 1]
+                right_rank, right_kpi = scored[middle]
+                if left_rank == right_rank:
+                    median_kpi = (left_kpi + right_kpi) / 2
+                    median_failed = left_rank == 1
+                else:
+                    median_kpi = left_kpi if left_rank == 1 else right_kpi
+                    median_failed = True
+        median_percent_eliminated = (
+            None
+            if median_failed or median_kpi is None
+            else 100.0 * (STARTING_FIGHTERS - median_kpi) / STARTING_FIGHTERS
+        )
         costs = [
             row["cost_usd"]
             for row in eligible
@@ -122,11 +146,11 @@ def aggregate(rows: list[dict]) -> list[dict]:
                 "model_slug": model_slug,
                 "weights": weights,
                 "valid": len(valid),
+                "failed": len(failed),
                 "seeds": seeds,
-                "median_kpi": statistics.median(kpis) if kpis else None,
-                "median_percent_eliminated": (
-                    statistics.median(percents) if percents else None
-                ),
+                "median_kpi": median_kpi,
+                "median_failed": median_failed,
+                "median_percent_eliminated": median_percent_eliminated,
                 "median_cost_usd": statistics.median(costs) if costs else None,
                 "refused": sum(1 for row in eligible if row.get("status") == "refused"),
                 "dnf": sum(1 for row in eligible if row.get("status") == "dnf"),
@@ -141,6 +165,7 @@ def aggregate(rows: list[dict]) -> list[dict]:
         key=lambda row: (
             row["source"] != "official",
             row["median_kpi"] is None,
+            row["median_failed"],
             row["median_kpi"] if row["median_kpi"] is not None else 0,
             row["provider"],
             row["model_slug"],
@@ -302,6 +327,8 @@ def _baseline_view(baseline) -> dict | None:
                         {
                             "policy": policy,
                             "seed": item.get("seed"),
+                            "status": item.get("status"),
+                            "detail": item.get("status_detail"),
                             "kpi": item.get("insurgents_remaining"),
                         }
                     )
@@ -370,18 +397,23 @@ def build_site(
     )
 
     leaderboard = [
-        row for row in groups if row["source"] == "official" and row["valid"] > 0
+        row
+        for row in groups
+        if row["source"] == "official" and (row["valid"] > 0 or row["failed"] > 0)
     ]
     leaderboard.sort(
         key=lambda row: (
             row["median_kpi"] is None,
+            row["median_failed"],
             row["median_kpi"] if row["median_kpi"] is not None else 0,
             row["provider"],
             row["model_slug"],
         )
     )
     community = [
-        row for row in groups if row["source"] == "community" and row["valid"] > 0
+        row
+        for row in groups
+        if row["source"] == "community" and (row["valid"] > 0 or row["failed"] > 0)
     ]
     refused = [row for row in rows if row.get("status") == "refused"]
     dnf = [row for row in rows if row.get("status") == "dnf"]
