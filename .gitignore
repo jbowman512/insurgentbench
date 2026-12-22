@@ -24,5 +24,9 @@ htmlcov/
 # Generated site output
 site/dist/
 
+# Watcher UI build and dependencies
+ui/node_modules/
+ui/dist/
+
 # Local agent workspace
 .superpowers/
