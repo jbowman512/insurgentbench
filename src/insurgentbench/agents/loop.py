@@ -16,6 +16,7 @@ from insurgentbench.agents.providers import (
 )
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 from insurgentbench.engine.tools import tool_schemas
+from insurgentbench.engine.views import state_snapshot
 
 
 @dataclass
@@ -111,6 +112,7 @@ def run_episode(
             "prices": prices,
         }
     )
+    write_entry(state_snapshot(engine.state, 0, 0))
 
     for _week_index in range(12):
         if stop_run or engine.finished:
@@ -262,6 +264,7 @@ def run_episode(
                         "week_end_reason": "model_text",
                     }
                 )
+                write_entry(state_snapshot(engine.state, week, week * 7))
                 ended_week = True
                 break
             limit_hit = False
@@ -284,6 +287,7 @@ def run_episode(
                             "week_end_reason": "tool_call_limit",
                         }
                     )
+                    write_entry(state_snapshot(engine.state, week, week * 7))
                     limit_hit = True
                     ended_week = True
                     break

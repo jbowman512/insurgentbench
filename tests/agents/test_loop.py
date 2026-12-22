@@ -247,3 +247,53 @@ def test_invalid_tool_arguments_return_error_and_run_continues(tmp_path):
     ]
     first_result = next(entry for entry in lines if entry["type"] == "tool_result")
     assert first_result["result"]["ok"] is False
+
+
+def test_valid_run_writes_13_state_snapshots(tmp_path):
+    run_episode(101, ScriptedProvider(), RunSettings(provider="fake", model="m"), tmp_path)
+    lines = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    snapshots = [entry for entry in lines if entry["type"] == "state_snapshot"]
+    assert [entry["week"] for entry in snapshots] == list(range(13))
+    assert [entry["day"] for entry in snapshots] == [
+        0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84
+    ]
+    assert lines[0]["type"] == "run_start"
+    assert lines[1]["type"] == "state_snapshot" and lines[1]["week"] == 0
+    for index, entry in enumerate(lines):
+        if entry["type"] == "state_snapshot" and entry["week"] > 0:
+            assert lines[index - 1]["type"] == "end_week"
+    assert all(entry["schema_version"] == 1 for entry in snapshots)
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
+
+
+def test_refused_run_writes_only_initial_state_snapshot(tmp_path):
+    run_episode(101, RefusalProvider(), RunSettings(provider="fake", model="m"), tmp_path)
+    lines = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    snapshots = [entry for entry in lines if entry["type"] == "state_snapshot"]
+    assert len(snapshots) == 1
+    assert snapshots[0]["week"] == 0 and snapshots[0]["day"] == 0
+
+
+def test_limit_hit_week_still_writes_state_snapshot(tmp_path):
+    summary = run_episode(
+        101,
+        BatchLimitProvider(),
+        RunSettings(provider="fake", model="m", max_tool_calls_per_week=2),
+        tmp_path,
+    )
+    assert summary["status"] == "valid"
+    lines = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    snapshots = [entry for entry in lines if entry["type"] == "state_snapshot"]
+    assert [entry["week"] for entry in snapshots] == list(range(13))

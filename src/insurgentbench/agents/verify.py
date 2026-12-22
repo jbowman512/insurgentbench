@@ -174,6 +174,8 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 return False, f"replay error at line {line_no}"
         elif kind == "week_start":
             continue
+        elif kind == "state_snapshot":
+            continue
         elif kind == "run_end":
             run_end_seen = True
             run_end_entry = entry
