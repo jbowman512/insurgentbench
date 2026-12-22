@@ -29,6 +29,7 @@ def test_district_schema_has_valid_ids():
 
 def test_invalid_enum_error_lists_allowed_values():
     s = make_initial_state(101)
+    before = state_hash(s)
     with pytest.raises(
         OrderError,
         match=r"Invalid argument: district\. Use one of: D1, D2, D3, D4, D5, D6, D7, D8, D9\.",
@@ -38,12 +39,16 @@ def test_invalid_enum_error_lists_allowed_values():
             "deploy_patrol",
             {"district": "D5 Aldermere", "companies": 1, "posture": "presence"},
         )
+    assert state_hash(s) == before
     with pytest.raises(OrderError, match=r"Use one of: 2, 3\."):
         submit_order(s, "request_surge", {"companies": 1})
+    assert state_hash(s) == before
     with pytest.raises(OrderError, match=r"Invalid argument: district\. Use one of:"):
         submit_order(s, "assign_isr", {"district": "d5"})
+    assert state_hash(s) == before
     with pytest.raises(OrderError, match=r"Invalid argument: district\."):
         submit_order(s, "assign_isr", {"district": 5})
+    assert state_hash(s) == before
 
 
 def test_unknown_district_error_lists_state_ids():
