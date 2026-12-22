@@ -28,5 +28,10 @@ site/dist/
 ui/node_modules/
 ui/dist/
 
+# Watcher UI Playwright scratch and output
+ui/test-results/
+ui/playwright-report/
+ui/blob-report/
+
 # Local agent workspace
 .superpowers/

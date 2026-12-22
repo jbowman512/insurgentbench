@@ -31,6 +31,8 @@ test("timeline dock watcher smoke test", async ({ page }) => {
     { type: "state_snapshot", ...snapshot() },
     { type: "message", role: "assistant", content: "Queue orders.", tool_calls: [{ id: "c1", name: "air_strike", arguments: { district: "D1", cell_id: "C05" } }], stop_reason: "tool_calls" },
     { type: "tool_result", week: 7, tool_call_id: "c1", name: "air_strike", arguments: { district: "D1", cell_id: "C05" }, result: { ok: true, expected_lag: "2 to 4 weeks" } },
+    // Extra queued deploy_patrol entries make the Orders-filtered feed overflow
+    // enough to trigger the 24-pixel Follow live scroll test.
     ...Array.from({ length: 18 }, (_, i) => {
       const callId = `c${i + 2}`;
       const args = { district: "D1", companies: 1, posture: "protect" };
