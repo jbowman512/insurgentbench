@@ -7,7 +7,21 @@ from insurgentbench.agents.prompts import prompt_hash
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 
 _LIMIT_ERROR = {"ok": False, "error": "tool_call_limit"}
+_LEGACY_UNKNOWN_DISTRICT = {"ok": False, "error": "Unknown district."}
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _legacy_result_matches(recorded, replayed) -> bool:
+    if recorded != _LEGACY_UNKNOWN_DISTRICT:
+        return False
+    if not isinstance(replayed, dict) or replayed.get("ok") is not False:
+        return False
+    error = replayed.get("error")
+    if not isinstance(error, str):
+        return False
+    return error.startswith("Invalid argument: district. Use one of:") or error.startswith(
+        "Unknown district '"
+    )
 
 
 def _validate_settings(summary: dict) -> tuple[dict | None, str | None]:
@@ -131,7 +145,9 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 continue
             except (TypeError, ValueError, KeyError, RuntimeError):
                 return False, f"replay error at line {line_no}"
-            if replayed != entry.get("result"):
+            if replayed != entry.get("result") and not _legacy_result_matches(
+                entry.get("result"), replayed
+            ):
                 return False, f"tool result mismatch at line {line_no}"
         elif kind == "end_week":
             notebook = (

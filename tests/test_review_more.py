@@ -191,7 +191,7 @@ def test_max_tool_calls_per_week_setting_is_enforced(tmp_path):
     )
     assert summary["status"] == "valid"
     assert summary["settings"]["max_tool_calls_per_week"] == 5
-    assert summary["tool_calls"] == 6
+    assert summary["tool_calls"] == 10
 
 
 def test_verify_hardening_malformed_and_tampered(tmp_path):

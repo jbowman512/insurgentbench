@@ -120,6 +120,38 @@ def run_episode(
         messages = weekly_messages(
             engine.state, protocol, max_tool_calls=max_calls
         )
+
+        def record_result(call, result: dict) -> None:
+            write_entry(
+                {
+                    "type": "tool_result",
+                    "week": week,
+                    "tool_call_id": call.id,
+                    "name": call.name,
+                    "arguments": call.arguments,
+                    "result": result,
+                }
+            )
+            if protocol == "json":
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Tool result for {call.name}: "
+                            f"{json.dumps(result)}"
+                        ),
+                    }
+                )
+            else:
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "name": call.name,
+                        "content": json.dumps(result),
+                    }
+                )
+
         consecutive_errors = 0
         ended_week = False
         while not ended_week and not stop_run:
@@ -233,41 +265,16 @@ def run_episode(
                 ended_week = True
                 break
             limit_hit = False
-            for call in response.tool_calls:
+            for call_index, call in enumerate(response.tool_calls):
                 tool_calls_count += 1
                 try:
                     result = engine.apply_order(call.name, call.arguments)
                 except ToolCallLimitError:
-                    result = {"ok": False, "error": "tool_call_limit"}
-                    write_entry(
-                        {
-                            "type": "tool_result",
-                            "week": week,
-                            "tool_call_id": call.id,
-                            "name": call.name,
-                            "arguments": call.arguments,
-                            "result": result,
-                        }
-                    )
-                    if protocol == "json":
-                        messages.append(
-                            {
-                                "role": "user",
-                                "content": (
-                                    f"Tool result for {call.name}: "
-                                    f"{json.dumps(result)}"
-                                ),
-                            }
-                        )
-                    else:
-                        messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": call.id,
-                                "name": call.name,
-                                "content": json.dumps(result),
-                            }
-                        )
+                    limit_result = {"ok": False, "error": "tool_call_limit"}
+                    record_result(call, limit_result)
+                    for remaining in response.tool_calls[call_index + 1:]:
+                        tool_calls_count += 1
+                        record_result(remaining, limit_result)
                     engine.end_week(notebook=None)
                     write_entry(
                         {
@@ -280,35 +287,7 @@ def run_episode(
                     limit_hit = True
                     ended_week = True
                     break
-                write_entry(
-                    {
-                        "type": "tool_result",
-                        "week": week,
-                        "tool_call_id": call.id,
-                        "name": call.name,
-                        "arguments": call.arguments,
-                        "result": result,
-                    }
-                )
-                if protocol == "json":
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                f"Tool result for {call.name}: "
-                                f"{json.dumps(result)}"
-                            ),
-                        }
-                    )
-                else:
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call.id,
-                            "name": call.name,
-                            "content": json.dumps(result),
-                        }
-                    )
+                record_result(call, result)
             if limit_hit:
                 break
 

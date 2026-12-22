@@ -75,6 +75,59 @@ def test_verify_rejects_wrong_seed(tmp_path):
     assert not ok and reason
 
 
+class InvalidDistrictProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls % 2 == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id=str(self.calls),
+                        name="assign_isr",
+                        arguments={"district": "D5 Aldermere"},
+                    )
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_verify_accepts_legacy_unknown_district_error(tmp_path):
+    run_episode(
+        101,
+        InvalidDistrictProvider(),
+        RunSettings(provider="fake", model="m"),
+        tmp_path,
+    )
+    path = tmp_path / "seed-101.json"
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = [
+        json.loads(line)
+        for line in transcript.read_text().splitlines()
+        if line.strip()
+    ]
+    replaced = 0
+    for entry in entries:
+        if (
+            entry["type"] == "tool_result"
+            and entry["result"].get("error", "").startswith("Invalid argument: district.")
+        ):
+            entry["result"] = {"ok": False, "error": "Unknown district."}
+            replaced += 1
+    assert replaced == 12
+    transcript.write_text(
+        "\n".join(json.dumps(entry) for entry in entries) + "\n"
+    )
+    assert verify_run(path) == (True, "ok")
+
+
 def test_verify_rejects_non_valid_status(tmp_path):
     path = make_run(tmp_path)
     data = json.loads(path.read_text())
