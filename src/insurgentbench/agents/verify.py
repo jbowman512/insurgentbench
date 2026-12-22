@@ -7,21 +7,32 @@ from insurgentbench.agents.prompts import prompt_hash
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 
 _LIMIT_ERROR = {"ok": False, "error": "tool_call_limit"}
-_LEGACY_UNKNOWN_DISTRICT = {"ok": False, "error": "Unknown district."}
+_LEGACY_INVALID_ARGUMENT = re.compile(r"^Invalid argument: ([A-Za-z0-9_]+)\.$")
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def _legacy_result_matches(recorded, replayed) -> bool:
-    if recorded != _LEGACY_UNKNOWN_DISTRICT:
+    if not isinstance(recorded, dict) or set(recorded) != {"ok", "error"}:
+        return False
+    if recorded.get("ok") is not False:
+        return False
+    recorded_error = recorded.get("error")
+    if not isinstance(recorded_error, str):
         return False
     if not isinstance(replayed, dict) or replayed.get("ok") is not False:
         return False
-    error = replayed.get("error")
-    if not isinstance(error, str):
+    replayed_error = replayed.get("error")
+    if not isinstance(replayed_error, str):
         return False
-    return error.startswith("Invalid argument: district. Use one of:") or error.startswith(
-        "Unknown district '"
-    )
+    if recorded_error == "Unknown district.":
+        return replayed_error.startswith(
+            "Invalid argument: district. Use one of:"
+        ) or replayed_error.startswith("Unknown district '")
+    match = _LEGACY_INVALID_ARGUMENT.match(recorded_error)
+    if match is None:
+        return False
+    prefix = f"Invalid argument: {match.group(1)}. Use one of:"
+    return replayed_error.startswith(prefix)
 
 
 def _validate_settings(summary: dict) -> tuple[dict | None, str | None]:

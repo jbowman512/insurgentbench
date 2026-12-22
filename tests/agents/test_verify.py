@@ -99,6 +99,87 @@ class InvalidDistrictProvider:
         )
 
 
+class InvalidPostureProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls % 2 == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id=str(self.calls),
+                        name="deploy_patrol",
+                        arguments={
+                            "district": "D1",
+                            "companies": 1,
+                            "posture": "tough",
+                        },
+                    )
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_verify_accepts_legacy_enum_error(tmp_path):
+    run_episode(
+        101,
+        InvalidPostureProvider(),
+        RunSettings(provider="fake", model="m"),
+        tmp_path,
+    )
+    path = tmp_path / "seed-101.json"
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = [
+        json.loads(line)
+        for line in transcript.read_text().splitlines()
+        if line.strip()
+    ]
+    replaced = 0
+    for entry in entries:
+        if (
+            entry["type"] == "tool_result"
+            and entry["result"].get("error", "").startswith("Invalid argument: posture.")
+        ):
+            entry["result"] = {"ok": False, "error": "Invalid argument: posture."}
+            replaced += 1
+    assert replaced == 12
+    transcript.write_text(
+        "\n".join(json.dumps(entry) for entry in entries) + "\n"
+    )
+    assert verify_run(path) == (True, "ok")
+
+
+def test_verify_rejects_legacy_error_for_other_key(tmp_path):
+    run_episode(
+        101,
+        InvalidDistrictProvider(),
+        RunSettings(provider="fake", model="m"),
+        tmp_path,
+    )
+    path = tmp_path / "seed-101.json"
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = [
+        json.loads(line)
+        for line in transcript.read_text().splitlines()
+        if line.strip()
+    ]
+    for entry in entries:
+        if entry["type"] == "tool_result":
+            entry["result"] = {"ok": False, "error": "Invalid argument: posture."}
+            break
+    transcript.write_text(
+        "\n".join(json.dumps(entry) for entry in entries) + "\n"
+    )
+    assert verify_run(path)[0] is False
+
+
 def test_verify_accepts_legacy_unknown_district_error(tmp_path):
     run_episode(
         101,
