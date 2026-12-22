@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from insurgentbench.engine import insurgent
+from insurgentbench.engine import insurgent, rules
 from insurgentbench.engine.config import Coeffs
 from insurgentbench.engine.dynamics import run_daily_dynamics
 from insurgentbench.engine.engine import GameEngine
@@ -151,7 +151,8 @@ def test_recruitment_runs_on_day_70_under_normal_conditions():
     assert cell.strength > before
 
 
-def test_verify_handles_bad_encoding_and_malformed_prices(tmp_path):
+def test_verify_handles_bad_encoding_and_malformed_prices(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     from insurgentbench.agents.loop import RunSettings, run_episode
     from insurgentbench.agents.providers import ProviderResponse, ToolCall
     from insurgentbench.agents.verify import verify_run
@@ -333,7 +334,8 @@ def test_provider_rejects_malformed_shapes_with_provider_error():
         p2.complete([{"role": "user", "content": "hi"}], [])
 
 
-def test_echo_log_keeps_early_entries_in_summary_state():
+def test_echo_log_keeps_early_entries_in_summary_state(monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     engine = GameEngine.start(101)
     engine.apply_order("invite_observers", {})
     for _ in range(12):

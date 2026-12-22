@@ -81,7 +81,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
         return False, "invalid summary JSON"
     if summary.get("schema_version") != 1:
         return False, "unsupported schema version"
-    if summary.get("status") != "valid":
+    if summary.get("status") not in ("valid", "failed"):
         return False, "run is not valid"
     transcript_name = summary.get("transcript_file")
     if not transcript_name or not isinstance(transcript_name, str):
@@ -116,6 +116,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
 
     tokens = {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0}
     tool_calls = 0
+    limit_hit = False
     run_end_seen = False
     run_end_entry = None
     run_start = None
@@ -148,11 +149,16 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 tokens[key] += value
         elif kind == "tool_result":
             tool_calls += 1
+            if limit_hit:
+                if entry.get("result") != _LIMIT_ERROR:
+                    return False, f"tool result mismatch at line {line_no}"
+                continue
             try:
                 replayed = engine.apply_order(entry.get("name"), entry.get("arguments"))
             except ToolCallLimitError:
                 if entry.get("result") != _LIMIT_ERROR:
                     return False, f"tool result mismatch at line {line_no}"
+                limit_hit = True
                 continue
             except (TypeError, ValueError, KeyError, RuntimeError):
                 return False, f"replay error at line {line_no}"
@@ -172,6 +178,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 engine.end_week(notebook=notebook)
             except (TypeError, ValueError, KeyError, RuntimeError):
                 return False, f"replay error at line {line_no}"
+            limit_hit = False
         elif kind == "week_start":
             continue
         elif kind == "state_snapshot":
@@ -202,6 +209,14 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
     if engine.state_hash() != summary.get("final_state_hash"):
         return False, "state hash mismatch"
     final = engine.final_summary()
+    if final["status"] != summary.get("status"):
+        return False, "status mismatch"
+    if final["status_detail"] != summary.get("status_detail"):
+        return False, "status detail mismatch"
+    if final["tool_points_used"] != summary.get("tool_points_used"):
+        return False, "tool points mismatch"
+    if final["black_swan_events"] != summary.get("black_swan_events"):
+        return False, "black swan events mismatch"
     if final["insurgents_remaining"] != summary.get("insurgents_remaining"):
         return False, "KPI mismatch"
     if not _close(summary.get("percent_eliminated"), final["percent_eliminated"]):

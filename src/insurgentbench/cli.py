@@ -161,7 +161,7 @@ def _command_run(args) -> int:
             line += f" ({detail})"
         line += f" kpi={summary['insurgents_remaining']}"
         print(line)
-        if summary["status"] != "valid":
+        if summary["status"] not in ("valid", "failed"):
             all_valid = False
     return 0 if all_valid else 1
 

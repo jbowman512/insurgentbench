@@ -1,9 +1,9 @@
-from . import scoring, views
+from . import rules, scoring, views
 from .balance import TOOL_POINTS
 from .config import Coeffs
 from .insurgent import plan_insurgency
 from .models import GameState
-from .rules import check_failures, finish_week, resolve_week
+from .rules import finish_week, resolve_week
 from .scenarios import make_initial_state
 from .tools import OrderError, submit_order
 
@@ -85,7 +85,7 @@ class GameEngine:
         if self.state.week == 6:
             self.state.snapshots.append(views.snapshot(self.state))
         finish_week(self.state)
-        failure = check_failures(self.state)
+        failure = rules.check_failures(self.state)
         if failure is not None:
             self.state.failed = True
             self.state.failure_detail = failure

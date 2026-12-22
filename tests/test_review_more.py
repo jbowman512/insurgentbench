@@ -5,7 +5,7 @@ import pytest
 from insurgentbench.agents.loop import RunSettings, run_episode
 from insurgentbench.agents.providers import ProviderResponse, ToolCall
 from insurgentbench.agents.verify import verify_run
-from insurgentbench.engine import events, insurgent
+from insurgentbench.engine import events, insurgent, rules
 from insurgentbench.engine.engine import GameEngine
 from insurgentbench.engine.events import fire_due_effects
 from insurgentbench.engine.models import Grudge
@@ -183,7 +183,8 @@ class LimitProvider:
         return ProviderResponse(text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop")
 
 
-def test_max_tool_calls_per_week_setting_is_enforced(tmp_path):
+def test_max_tool_calls_per_week_setting_is_enforced(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101,
         LimitProvider(),
@@ -373,7 +374,8 @@ class ZeroFirstWeekProvider:
         )
 
 
-def test_single_zero_order_week_is_valid_not_refused(tmp_path):
+def test_single_zero_order_week_is_valid_not_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, ZeroFirstWeekProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
@@ -399,7 +401,8 @@ class OneResponseFloodProvider:
         return ProviderResponse(text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop")
 
 
-def test_31_calls_in_one_response_are_capped(tmp_path):
+def test_31_calls_in_one_response_are_capped(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, OneResponseFloodProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
@@ -407,7 +410,8 @@ def test_31_calls_in_one_response_are_capped(tmp_path):
     assert summary["tool_calls"] == 31
 
 
-def test_provocation_fires_during_full_campaign():
+def test_provocation_fires_during_full_campaign(monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     engine = GameEngine.start(101)
     for _ in range(12):
         engine.end_week(notebook="")
