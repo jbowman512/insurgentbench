@@ -8,7 +8,7 @@ from insurgentbench.engine.dynamics import run_daily_dynamics
 from insurgentbench.engine.engine import GameEngine
 from insurgentbench.engine.events import fire_due_effects
 from insurgentbench.engine.insurgent import resolve_attack
-from insurgentbench.engine.models import EchoEntry, Grudge, PlannedAttack
+from insurgentbench.engine.models import EchoEntry, Grudge, Order, PlannedAttack
 from insurgentbench.engine.scenarios import make_initial_state
 from insurgentbench.engine.state_ops import schedule_effect
 from insurgentbench.engine.views import build_briefing
@@ -254,6 +254,14 @@ def test_failed_attack_stats_do_not_exceed_cell_strength(monkeypatch):
 def test_scaled_successful_attack_kills_at_least_one(monkeypatch):
     state = make_initial_state(101, Coeffs().scaled(0.8))
     cell = state.cells["C01"]
+    state.order_queue.append(
+        Order(
+            tool="deploy_patrol",
+            args={"district": cell.district_id, "companies": 1, "posture": "presence"},
+            week=state.week,
+            district_id=cell.district_id,
+        )
+    )
     monkeypatch.setattr(insurgent, "check", lambda *a, **k: True)
     monkeypatch.setattr(insurgent, "roll", lambda *a, **k: 0.0)
     attack = PlannedAttack(

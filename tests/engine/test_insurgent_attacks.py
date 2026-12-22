@@ -79,7 +79,7 @@ def test_successful_project_attack_destroys_project(monkeypatch):
     assert any(c.district_id in entry.text for entry in s.echo_log)
 
 
-def test_failed_attack_creates_no_echo_line(monkeypatch):
+def test_failed_attack_writes_echo_line(monkeypatch):
     s = make_initial_state(101)
     c = s.cells["C01"]
     monkeypatch.setattr(insurgent, "check", lambda *a, **k: False)
@@ -92,7 +92,9 @@ def test_failed_attack_creates_no_echo_line(monkeypatch):
         target_kind="patrol_route",
     )
     resolve_attack(s, atk)
-    assert s.echo_log == []
+    assert [e.text for e in s.echo_log] == [
+        f"Attack in {c.district_id}: roadside bomb failed; cell lost fighters and intel rose."
+    ]
 
 
 def test_resolve_attacks_due_removes_attack_and_clears_retaliation(monkeypatch):

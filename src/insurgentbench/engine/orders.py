@@ -153,6 +153,7 @@ def _handle_night_raid(state: GameState, order: Order) -> None:
     district = state.districts[district_id]
     cell = state.cells[order.args["cell_id"]]
     if cell.district_id != district_id:
+        add_echo(state, f"Night raid in {district_id}: {cell.id} was not found.")
         return
     coeffs = state.coeffs
     intel = district.intel
@@ -164,6 +165,7 @@ def _handle_night_raid(state: GameState, order: Order) -> None:
         p_hit -= coeffs.raid_repeat_penalty
     p_hit = max(0.0, min(1.0, p_hit))
     if not check(state, "cell.raid", cell.id, p_hit):
+        add_echo(state, f"Night raid in {district_id}: {cell.id} was not found.")
         return
     loss = min(
         cell.strength,
@@ -174,6 +176,10 @@ def _handle_night_raid(state: GameState, order: Order) -> None:
     state.stats.fighters_killed += killed
     state.stats.fighters_captured += captured
     _record_detainees(state, district_id, captured)
+    hit_text = f"Night raid in {district_id}: {cell.id} was hit; cell strength fell"
+    if captured > 0:
+        hit_text += "; detainees were taken"
+    add_echo(state, hit_text + ".")
     add_grudge(state, cell.network_id, district_id, order.tool)
     cell.last_hit_week = state.week
     district.intel = min(1.0, district.intel + coeffs.raid_intel_gain)
@@ -182,6 +188,7 @@ def _handle_night_raid(state: GameState, order: Order) -> None:
         if check(state, "raid.civilians", cell.id, civilian_chance):
             n = 1 + int(roll(state.seed, state.week, state.day, "raid.civilian_count", cell.id) * 3)
             add_civilian_deaths(state, district_id, n)
+            add_echo(state, f"Night raid in {district_id}: {n} civilians died.")
             add_grudge(state, cell.network_id, district_id, "raid_civilians")
             weeks = _weeks_delay(state, 2, 4, "backlash_delay", cell.id)
             schedule_effect(
@@ -215,6 +222,10 @@ def _handle_target_leader(state: GameState, order: Order) -> None:
     cell.mode = "dark"
     cell.dark_until_day = state.day + 7 * dark_weeks
     add_grudge(state, network.id, cell.district_id, order.tool)
+    add_echo(
+        state,
+        f"Leader operation: network {network.id} communications reduced; {cell.id} went dark.",
+    )
 
 
 def _handle_air_strike(state: GameState, order: Order) -> None:
@@ -227,6 +238,7 @@ def _handle_air_strike(state: GameState, order: Order) -> None:
     killed = min(cell.strength, max(1, int(cell.strength * coeffs.air_strike_kill_fraction)))
     cell.strength = max(0, cell.strength - killed)
     state.stats.fighters_killed += killed
+    add_echo(state, f"Air strike in {district_id}: {cell.id} was hit; cell strength fell.")
     civilian_deaths = 0
     civilian_chance = max(0.0, coeffs.air_strike_civilian_base - coeffs.air_strike_civilian_intel * intel)
     if check(state, "strike.civilians", cell.id, civilian_chance):
@@ -234,6 +246,7 @@ def _handle_air_strike(state: GameState, order: Order) -> None:
             roll(state.seed, state.week, state.day, "strike.civilian_count", cell.id) * 6
         )
         add_civilian_deaths(state, district_id, civilian_deaths)
+        add_echo(state, f"Air strike in {district_id}: {civilian_deaths} civilians died.")
     change_standing(state, -coeffs.air_strike_standing_drop)
     weeks = _weeks_delay(state, 2, 4, "investigation_delay", cell.id)
     schedule_effect(
@@ -255,13 +268,17 @@ def _handle_cordon_and_search(state: GameState, order: Order) -> None:
     intel = district.intel
     chance = state.coeffs.cordon_base + state.coeffs.cordon_intel * intel
     if not check(state, "cell.cordon", district_id, chance):
+        add_echo(state, f"Cordon and search in {district_id}: no cells found.")
         return
     cells = [
         cell
         for cell in sorted(state.cells.values(), key=lambda c: c.id)
         if cell.district_id == district_id
     ]
+    if not cells:
+        add_echo(state, f"Cordon and search in {district_id}: no cells found.")
     networks = set()
+    total_captured = 0
     for cell in cells:
         loss = min(
             cell.strength,
@@ -271,10 +288,16 @@ def _handle_cordon_and_search(state: GameState, order: Order) -> None:
         cell.strength = max(0, cell.strength - loss)
         state.stats.fighters_killed += killed
         state.stats.fighters_captured += captured
+        total_captured += captured
         _record_detainees(state, district_id, captured)
         if cell.network_id not in networks:
             add_grudge(state, cell.network_id, district_id, order.tool)
             networks.add(cell.network_id)
+    if cells:
+        hit_text = f"Cordon and search in {district_id}: cells were hit"
+        if total_captured > 0:
+            hit_text += "; detainees were taken"
+        add_echo(state, hit_text + ".")
     surviving = [cell for cell in cells if cell.strength > 0]
     for cell in surviving:
         schedule_effect(

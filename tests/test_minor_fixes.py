@@ -5,7 +5,7 @@ from insurgentbench.cli import main
 from insurgentbench.engine import insurgent, orders
 from insurgentbench.engine.config import Coeffs
 from insurgentbench.engine.events import fire_due_effects
-from insurgentbench.engine.models import PlannedAttack, Project
+from insurgentbench.engine.models import Order, PlannedAttack, Project
 from insurgentbench.engine.insurgent import resolve_attack
 from insurgentbench.engine.orders import resolve_order_day, security_on_day
 from insurgentbench.engine.scenarios import make_initial_state
@@ -58,6 +58,14 @@ def test_duplicate_wall_is_rejected_while_building():
 def test_scaled_coefficients_keep_integer_death_counts(monkeypatch, attack_type):
     state = make_initial_state(101, Coeffs().scaled(0.8))
     cell = state.cells["C01"]
+    state.order_queue.append(
+        Order(
+            tool="deploy_patrol",
+            args={"district": cell.district_id, "companies": 1, "posture": "presence"},
+            week=state.week,
+            district_id=cell.district_id,
+        )
+    )
     monkeypatch.setattr(insurgent, "check", lambda *a, **k: True)
     attack = PlannedAttack(
         day=state.day,

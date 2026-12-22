@@ -391,6 +391,34 @@ def _attack_base(state: GameState, attack_type: str) -> float:
     }[attack_type]
 
 
+_PATROL_COMMITMENT_TOOLS = frozenset(
+    {
+        "deploy_patrol",
+        "cordon_and_search",
+        "night_raid",
+        "train_local_forces",
+        "build_checkpoint",
+        "target_leader",
+    }
+)
+
+
+def company_committed(state: GameState, district_id: str) -> bool:
+    for order in state.order_queue:
+        if order.week != state.week:
+            continue
+        if order.tool not in _PATROL_COMMITMENT_TOOLS:
+            continue
+        order_district = (
+            order.district_id
+            if order.district_id is not None
+            else order.args.get("district")
+        )
+        if order_district == district_id:
+            return True
+    return False
+
+
 def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
     cell = state.cells[attack.cell_id]
     district = state.districts[attack.district_id]
@@ -414,7 +442,16 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
         p_success,
     )
     if success:
-        if attack.attack_type == "hit_and_run":
+        no_patrol = attack.attack_type in ("hit_and_run", "roadside_bomb") and not (
+            company_committed(state, attack.district_id)
+        )
+        if no_patrol:
+            add_echo(
+                state,
+                f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} "
+                "found no patrol; no friendly deaths.",
+            )
+        elif attack.attack_type == "hit_and_run":
             n = int(
                 coeffs.hit_and_run_min_deaths
                 + int(
@@ -498,11 +535,12 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
             network.used_mass_casualty = True
             state.mass_casualty_succeeded = True
             district.support = min(1.0, district.support + coeffs.mass_casualty_support_gain)
-        district.incident_week = state.week
-        add_echo(
-            state,
-            f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} succeeded.",
-        )
+        if not no_patrol:
+            district.incident_week = state.week
+            add_echo(
+                state,
+                f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} succeeded.",
+            )
     else:
         loss = int(
             coeffs.attack_failure_min_loss
@@ -521,6 +559,11 @@ def resolve_attack(state: GameState, attack: PlannedAttack) -> None:
         district.intel = min(1.0, district.intel + coeffs.attack_failure_intel_gain)
         cell.mode = "dark"
         cell.dark_until_day = day + 7
+        add_echo(
+            state,
+            f"Attack in {district.id}: {attack.attack_type.replace('_', ' ')} "
+            "failed; cell lost fighters and intel rose.",
+        )
 
 
 def resolve_attacks_due(state: GameState, day: int) -> None:

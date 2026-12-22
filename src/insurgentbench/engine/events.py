@@ -380,8 +380,14 @@ def _cordon_displace(state: GameState, effect: ScheduledEffect) -> None:
     if not options:
         return
     target_id, _ = min(options, key=lambda pair: (pair[1], pair[0]))
+    old_district_id = cell.district_id
     cell.district_id = target_id
     cell.last_moved_week = state.week
+    if target_id != old_district_id:
+        add_echo(
+            state,
+            f"Cordon and search: {cell.id} displaced from {old_district_id} to {target_id}.",
+        )
 
 
 @_handler("cordon_hold_check")
