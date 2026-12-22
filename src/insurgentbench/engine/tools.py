@@ -1,5 +1,6 @@
 import math
 
+from .balance import EXPECTED_LAG, TOOL_POINTS, tool_cap_text
 from .config import (
     AIR_STRIKE_PC,
     AMNESTY_COST,
@@ -18,29 +19,6 @@ from .models import GameState, Order
 from .scenarios import DISTRICTS
 from .state_ops import week_end_day
 
-EXPECTED_LAG = {
-    "deploy_patrol": "none",
-    "cordon_and_search": "1 to 2 weeks",
-    "night_raid": "2 to 4 weeks",
-    "target_leader": "3 to 4 weeks",
-    "air_strike": "2 to 4 weeks",
-    "assign_isr": "none",
-    "build_checkpoint": "1 to 2 weeks",
-    "harsh_interrogation": "2 to 4 weeks",
-    "tribal_engagement": "2 weeks",
-    "cerp_grant": "1 week",
-    "prt_project": "3 to 4 weeks",
-    "train_local_forces": "2 to 3 weeks",
-    "offer_amnesty": "2 to 3 weeks",
-    "information_operation": "1 to 2 weeks",
-    "press_embed": "end of week",
-    "brief_legislature": "none",
-    "request_surge": "3 to 4 weeks",
-    "court_donors": "2 to 3 weeks",
-    "pressure_neighbor": "2 to 4 weeks",
-    "invite_observers": "3 weeks",
-}
-
 TOOL_NAMES = tuple(EXPECTED_LAG)
 
 _DISTRICT = {
@@ -53,9 +31,14 @@ _COMPANIES = {"type": "integer"}
 
 
 def _schema(name: str, summary: str, properties: dict, required: list[str]) -> dict:
+    description = (
+        f"{summary} Point cost: {TOOL_POINTS[name]}. "
+        f"Weekly cap: {tool_cap_text(name)}. "
+        f"Expected lag: {EXPECTED_LAG[name]}."
+    )
     return {
         "name": name,
-        "description": f"{summary} Expected lag: {EXPECTED_LAG[name]}.",
+        "description": description,
         "parameters": {
             "type": "object",
             "properties": properties,

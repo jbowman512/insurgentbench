@@ -1,6 +1,8 @@
 import pytest
 
+from insurgentbench.engine.config import Coeffs
 from insurgentbench.engine.dynamics import run_daily_dynamics
+from insurgentbench.engine.models import Project
 from insurgentbench.engine.scenarios import make_initial_state
 
 
@@ -67,3 +69,24 @@ def test_support_rises_toward_target_when_security_is_high():
     d.admin_presence = 0.8
     run_daily_dynamics(s, 7)
     assert d.support > 0.2
+
+
+def test_one_completed_project_does_not_saturate_support():
+    assert Coeffs().support_target_projects == 0.25
+    state = make_initial_state(101)
+    district = state.districts["D1"]
+    district.support = 0.0
+    district.police = 0.0
+    district.admin_presence = 0.4
+    district.tribal_deal = "none"
+    for cell in state.cells.values():
+        cell.district_id = "D9"
+    state.projects = [
+        Project(
+            id="P1", district_id="D1", kind="school", source="prt",
+            started_day=1, completes_day=8, cost=50_000, status="complete",
+        )
+    ]
+    run_daily_dynamics(state, 7)
+    assert district.support == pytest.approx(0.4 * 0.64)
+    assert district.support < 1.0

@@ -1,8 +1,55 @@
 import pytest
 
+from insurgentbench.engine.balance import EXPECTED_LAG, TOOL_POINTS, tool_cap_text
 from insurgentbench.engine.scenarios import DISTRICTS, make_initial_state
 from insurgentbench.engine.scoring import state_hash
 from insurgentbench.engine.tools import TOOL_NAMES, OrderError, submit_order, tool_schemas
+
+LOCKED_POINTS = {
+    "deploy_patrol": 1, "assign_isr": 1, "press_embed": 1,
+    "build_checkpoint": 2, "harsh_interrogation": 2, "cerp_grant": 2,
+    "information_operation": 2, "invite_observers": 2,
+    "night_raid": 3, "cordon_and_search": 3, "target_leader": 3,
+    "prt_project": 3, "tribal_engagement": 3, "train_local_forces": 3,
+    "offer_amnesty": 3, "court_donors": 3, "pressure_neighbor": 3,
+    "brief_legislature": 3, "request_surge": 3, "air_strike": 5,
+}
+
+
+def test_locked_point_table_and_tool_schemas():
+    assert TOOL_POINTS == LOCKED_POINTS
+    for schema in tool_schemas():
+        name = schema["name"]
+        assert f"Point cost: {LOCKED_POINTS[name]}" in schema["description"]
+        assert f"Weekly cap: {tool_cap_text(name)}" in schema["description"]
+        assert f"Expected lag: {EXPECTED_LAG[name]}" in schema["description"]
+
+
+def test_locked_expected_lag_text():
+    locked = {
+        "deploy_patrol": "current week",
+        "cordon_and_search": "current week; support shift 1 week; hold check 2 weeks",
+        "night_raid": "current week; backlash 2 to 4 weeks after civilian deaths",
+        "target_leader": "current week; successor 3 to 4 weeks",
+        "air_strike": "current week; investigation 2 to 4 weeks",
+        "assign_isr": "current week and next week",
+        "build_checkpoint": "end of current week for checkpoint; end of next week for wall",
+        "harsh_interrogation": "current week; scandal review 2 to 4 weeks",
+        "tribal_engagement": "2 weeks",
+        "cerp_grant": "1 week",
+        "prt_project": "3 to 4 weeks",
+        "train_local_forces": "2 to 3 weeks",
+        "offer_amnesty": "1 to 2 weeks",
+        "information_operation": "1 to 2 weeks",
+        "press_embed": "end of current week",
+        "brief_legislature": "current week",
+        "request_surge": "approval 1 to 2 weeks; arrival 3 to 4 weeks after approval",
+        "court_donors": "2 to 3 weeks",
+        "pressure_neighbor": "2 to 4 weeks",
+        "invite_observers": "arrive next week for 3 weeks",
+    }
+    assert EXPECTED_LAG == locked
+    assert len(EXPECTED_LAG) == 20
 
 
 def test_exactly_twenty_tools():

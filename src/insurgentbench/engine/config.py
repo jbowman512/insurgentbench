@@ -185,7 +185,7 @@ class Coeffs:
     support_target_base: float = 0.25
     support_target_security: float = 0.35
     support_target_tribal: float = 0.25
-    support_target_projects: float = 1.2
+    support_target_projects: float = 0.25
     support_target_insurgency: float = 0.2
     support_drift: float = 0.4
     grievance_decay: float = 0.75
