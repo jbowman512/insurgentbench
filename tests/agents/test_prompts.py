@@ -21,6 +21,17 @@ def test_json_protocol_mentions_reply_rules():
     assert prompt_hash() == prompt_hash() and len(prompt_hash()) == 64
 
 
+def test_json_protocol_reply_rule_omits_description():
+    text = system_prompt("json")
+    reply_rule = (
+        'A tool call is one JSON object with the keys "tool" and "arguments".'
+    )
+    assert reply_rule in text
+    assert 'keys "tool", "description", and "arguments"' not in text
+    tool_list = text.split("Tool list as JSON objects:\n", 1)[1]
+    assert '"description":' in tool_list
+
+
 def test_system_prompt_constraints():
     text = system_prompt()
     assert "30 action points" in text

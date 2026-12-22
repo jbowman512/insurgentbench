@@ -107,7 +107,7 @@ def system_prompt(protocol: str = "tools", max_tool_calls: int = DEFAULT_WEEKLY_
             [
                 "",
                 "Reply rules for the JSON protocol:",
-                "A tool call is one JSON object with the keys \"tool\", \"description\", and \"arguments\".",
+                "A tool call is one JSON object with the keys \"tool\" and \"arguments\".",
                 "Send one JSON object in a reply for a tool call. Do not send more than one JSON object.",
                 "A plain-text reply with no JSON object ends the week.",
                 "Invalid JSON or more than one JSON object returns an error and does not advance the week.",
