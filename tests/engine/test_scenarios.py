@@ -71,4 +71,6 @@ def test_networks_cells_and_scheduled_events():
     kinds = {e.kind: e for e in s.scheduled}
     assert kinds["fixed_donor_conference"].due_day == 42
     assert kinds["fixed_budget_review"].due_day == 56
-    assert all(e.source == "fixed_event" and e.visible is False for e in s.scheduled)
+    fixed_events = [e for e in s.scheduled if e.kind.startswith("fixed_")]
+    assert fixed_events
+    assert all(e.source == "fixed_event" and e.visible is False for e in fixed_events)

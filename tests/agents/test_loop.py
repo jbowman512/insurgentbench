@@ -3,6 +3,7 @@ import json
 from insurgentbench.agents.loop import RunSettings, model_slug, run_episode
 from insurgentbench.agents.providers import ProviderError, ProviderResponse, ToolCall
 from insurgentbench.agents.verify import verify_run
+from insurgentbench.engine import rules
 
 USAGE = {"input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 0}
 
@@ -35,7 +36,8 @@ def test_model_slug():
     assert model_slug("  A__B  ") == "a-b"
 
 
-def test_valid_run_writes_files(tmp_path):
+def test_valid_run_writes_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, ScriptedProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
@@ -73,12 +75,62 @@ class TextOnlyProvider:
         return ProviderResponse(text="No orders.", tool_calls=[], usage=USAGE, stop_reason="stop")
 
 
-def test_zero_tool_calls_marks_refused(tmp_path):
+def test_gameplay_failure_is_failed_and_wins_over_zero_tool_refusal(tmp_path):
+    summary = run_episode(
+        101, TextOnlyProvider(), RunSettings(provider="fake", model="m"), tmp_path
+    )
+    assert summary["status"] == "failed"
+    assert summary["status_detail"] == "mass_casualty_attack"
+    assert summary["insurgents_remaining"] >= 200
+    assert "tool_points_used" in summary and "black_swan_events" in summary
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    assert entries[-1] == {
+        "type": "run_end",
+        "status": "failed",
+        "status_detail": "mass_casualty_attack",
+    }
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
+
+
+def test_zero_tool_calls_marks_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, TextOnlyProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
     assert summary["status"] == "refused"
     assert summary["status_detail"] == "zero_tool_calls"
+
+
+def test_failure_before_day_84_stops_after_failed_week(tmp_path):
+    summary = run_episode(
+        101, TextOnlyProvider(), RunSettings(provider="fake", model="m"), tmp_path
+    )
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    week_starts = [
+        entry["week"] for entry in entries if entry["type"] == "week_start"
+    ]
+    assert max(week_starts) == 6
+    end_weeks = [
+        entry["week"] for entry in entries if entry["type"] == "end_week"
+    ]
+    assert max(end_weeks) == 6
+    snapshots = [
+        entry["week"] for entry in entries if entry["type"] == "state_snapshot"
+    ]
+    assert max(snapshots) == 6
+    assert len(summary["black_swan_events"]) == 3
+    assert any(
+        event["outcome"] == "unfired" for event in summary["black_swan_events"]
+    )
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
 
 
 class FloodProvider:
@@ -103,7 +155,8 @@ class FloodProvider:
         return ProviderResponse(text="Done.", tool_calls=[], usage=USAGE, stop_reason="stop")
 
 
-def test_31_calls_in_one_week_ends_week_and_run_is_valid(tmp_path):
+def test_31_calls_in_one_week_ends_week_and_run_is_valid(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, FloodProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
@@ -190,8 +243,12 @@ class BatchLimitProvider:
                 tool_calls=[
                     ToolCall(
                         id=f"c{index}",
-                        name="brief_legislature",
-                        arguments={"focus": "progress"},
+                        name="deploy_patrol",
+                        arguments={
+                            "district": f"D{index}",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
                     )
                     for index in range(1, 5)
                 ],
@@ -203,7 +260,8 @@ class BatchLimitProvider:
         )
 
 
-def test_limit_hit_batch_writes_result_for_each_call(tmp_path):
+def test_limit_hit_batch_writes_result_for_each_call(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101,
         BatchLimitProvider(),
@@ -235,7 +293,8 @@ def test_limit_hit_batch_writes_result_for_each_call(tmp_path):
     assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
 
 
-def test_invalid_tool_arguments_return_error_and_run_continues(tmp_path):
+def test_invalid_tool_arguments_return_error_and_run_continues(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101, InvalidArgProvider(), RunSettings(provider="fake", model="m"), tmp_path
     )
@@ -249,7 +308,8 @@ def test_invalid_tool_arguments_return_error_and_run_continues(tmp_path):
     assert first_result["result"]["ok"] is False
 
 
-def test_valid_run_writes_13_state_snapshots(tmp_path):
+def test_valid_run_writes_13_state_snapshots(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     run_episode(101, ScriptedProvider(), RunSettings(provider="fake", model="m"), tmp_path)
     lines = [
         json.loads(line)
@@ -282,7 +342,8 @@ def test_refused_run_writes_only_initial_state_snapshot(tmp_path):
     assert snapshots[0]["week"] == 0 and snapshots[0]["day"] == 0
 
 
-def test_limit_hit_week_still_writes_state_snapshot(tmp_path):
+def test_limit_hit_week_still_writes_state_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     summary = run_episode(
         101,
         BatchLimitProvider(),
@@ -297,3 +358,187 @@ def test_limit_hit_week_still_writes_state_snapshot(tmp_path):
     ]
     snapshots = [entry for entry in lines if entry["type"] == "state_snapshot"]
     assert [entry["week"] for entry in snapshots] == list(range(13))
+
+
+class OverCostThenCheapProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id="over",
+                        name="air_strike",
+                        arguments={"district": "D1"},
+                    ),
+                    ToolCall(
+                        id="cheap",
+                        name="deploy_patrol",
+                        arguments={
+                            "district": "D1",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
+                    ),
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_over_cost_call_limits_later_calls_and_spends_zero(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    summary = run_episode(
+        101,
+        OverCostThenCheapProvider(),
+        RunSettings(provider="fake", model="m", max_tool_calls_per_week=2),
+        tmp_path,
+    )
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    results = [entry for entry in entries if entry["type"] == "tool_result"]
+    assert [entry["tool_call_id"] for entry in results] == ["over", "cheap"]
+    assert [entry["result"] for entry in results] == [
+        {"ok": False, "error": "tool_call_limit"},
+        {"ok": False, "error": "tool_call_limit"},
+    ]
+    week_one_end = next(
+        entry
+        for entry in entries
+        if entry["type"] == "end_week" and entry["week"] == 1
+    )
+    assert week_one_end["week_end_reason"] == "tool_call_limit"
+    assert summary["tool_points_used"] == 0
+    assert summary["status"] == "valid"
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
+
+
+class UnknownToolAfterSpendProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id="first",
+                        name="deploy_patrol",
+                        arguments={
+                            "district": "D1",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
+                    ),
+                    ToolCall(id="unknown", name="mystery_tool", arguments={}),
+                    ToolCall(
+                        id="later",
+                        name="deploy_patrol",
+                        arguments={
+                            "district": "D1",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
+                    ),
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_unknown_tool_with_no_points_limits_week(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    summary = run_episode(
+        101,
+        UnknownToolAfterSpendProvider(),
+        RunSettings(provider="fake", model="m", max_tool_calls_per_week=1),
+        tmp_path,
+    )
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    results = [entry for entry in entries if entry["type"] == "tool_result"]
+    assert [entry["tool_call_id"] for entry in results] == [
+        "first",
+        "unknown",
+        "later",
+    ]
+    assert results[0]["result"]["ok"] is True
+    assert results[1]["result"] == {"ok": False, "error": "tool_call_limit"}
+    assert results[2]["result"] == {"ok": False, "error": "tool_call_limit"}
+    week_one_end = next(
+        entry
+        for entry in entries
+        if entry["type"] == "end_week" and entry["week"] == 1
+    )
+    assert week_one_end["week_end_reason"] == "tool_call_limit"
+    assert summary["tool_points_used"] == 1
+    assert summary["status"] == "valid"
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")
+
+
+class SingleInvalidCallProvider:
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages, tools):
+        self.calls += 1
+        if self.calls == 1:
+            return ProviderResponse(
+                text="",
+                tool_calls=[
+                    ToolCall(
+                        id="bad",
+                        name="deploy_patrol",
+                        arguments={
+                            "district": "NOPE",
+                            "companies": 1,
+                            "posture": "presence",
+                        },
+                    )
+                ],
+                usage=USAGE,
+                stop_reason="tool_calls",
+            )
+        return ProviderResponse(
+            text="Week notes.", tool_calls=[], usage=USAGE, stop_reason="stop"
+        )
+
+
+def test_invalid_call_with_points_spends_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    summary = run_episode(
+        101,
+        SingleInvalidCallProvider(),
+        RunSettings(provider="fake", model="m"),
+        tmp_path,
+    )
+    entries = [
+        json.loads(line)
+        for line in (tmp_path / "seed-101.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    result = next(
+        entry for entry in entries if entry["type"] == "tool_result"
+    )
+    assert result["result"]["ok"] is False
+    assert summary["tool_points_used"] == 1
+    assert summary["status"] == "valid"
+    assert verify_run(tmp_path / "seed-101.json") == (True, "ok")

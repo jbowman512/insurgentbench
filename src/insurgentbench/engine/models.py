@@ -3,6 +3,20 @@ from dataclasses import dataclass, field
 from .config import Coeffs, STARTING_BUDGET, STARTING_PC, STARTING_STANDING
 
 
+def fresh_week_usage() -> dict:
+    return {
+        "isr_used": 0,
+        "strikes_used": 0,
+        "tool_calls": 0,
+        "tool_points_used": 0,
+        "brief_legislature_used": 0,
+        "press_embed_used": 0,
+        "information_operation_used": 0,
+        "offer_amnesty_used": 0,
+        "harsh_interrogation_by_district": {},
+    }
+
+
 @dataclass
 class Company:
     id: str
@@ -101,6 +115,19 @@ class ScheduledEffect:
 
 
 @dataclass
+class BlackSwanEvent:
+    card_id: str
+    category: str
+    polarity: str
+    due_day: int
+    target_district: str | None = None
+    outcome: str | None = None
+    bonus_kind: str | None = None
+    bonus_target: str | None = None
+    bonus_amount: float | None = None
+
+
+@dataclass
 class PlannedAttack:
     day: int
     cell_id: str
@@ -118,6 +145,7 @@ class Order:
     tool: str
     args: dict
     week: int
+    district_id: str | None = None
 
 
 @dataclass
@@ -174,11 +202,11 @@ class GameState:
     cells: dict[str, Cell] = field(default_factory=dict)
     projects: list[Project] = field(default_factory=list)
     scheduled: list[ScheduledEffect] = field(default_factory=list)
+    black_swan_events: list[BlackSwanEvent] = field(default_factory=list)
     planned_attacks: list[PlannedAttack] = field(default_factory=list)
     order_queue: list[Order] = field(default_factory=list)
-    week_usage: dict = field(
-        default_factory=lambda: {"isr_used": 0, "strikes_used": 0, "tool_calls": 0}
-    )
+    week_usage: dict = field(default_factory=fresh_week_usage)
+    tool_points_total: int = 0
     last_patrols: dict[str, dict[str, int]] = field(default_factory=dict)
     stats: Stats = field(default_factory=Stats)
     echo_log: list[EchoEntry] = field(default_factory=list)
@@ -197,3 +225,8 @@ class GameState:
     foreign_funding_boost_until_day: int = 0
     foreign_funding_boost_multiplier: float = 1.2
     surge_companies_arrived: int = 0
+    failed: bool = False
+    failure_detail: str | None = None
+    low_standing_weeks: int = 0
+    hostile_district_weeks: int = 0
+    mass_casualty_succeeded: bool = False

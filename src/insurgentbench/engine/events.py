@@ -1,11 +1,20 @@
 from typing import Callable
 
+from .black_swan import _event_handler, _warning_handler
 from .config import COMMS_TIERS, TOTAL_DAYS, TRIBAL_PAYMENT_COST
 from .insurgent import pressure
-from .models import Cell, Company, GameState, ScheduledEffect
+from .models import Company, GameState, ScheduledEffect
 from .rng import check, roll
 from .scenarios import neighbors
-from .state_ops import add_echo, change_standing, recompute_standing, schedule_effect
+from .state_ops import (
+    add_echo,
+    add_fighters,
+    change_standing,
+    create_cell,
+    non_dark_cells,
+    recompute_standing,
+    schedule_effect,
+)
 
 HANDLERS: dict[str, Callable[[GameState, ScheduledEffect], None]] = {}
 
@@ -25,45 +34,6 @@ def _district_for(state: GameState, effect: ScheduledEffect):
     return state.districts[district_id]
 
 
-def _next_cell_id(state: GameState) -> str:
-    highest = 0
-    for cell_id in state.cells:
-        if cell_id.startswith("C") and cell_id[1:].isdigit():
-            highest = max(highest, int(cell_id[1:]))
-    return f"C{highest + 1:02d}"
-
-
-def _create_cell(state: GameState, district_id: str, network_id: str, strength: int) -> Cell:
-    if network_id not in state.networks:
-        network_id = next(iter(sorted(state.networks))) if state.networks else "N3"
-    network = state.networks[network_id]
-    cell = Cell(
-        id=_next_cell_id(state),
-        network_id=network_id,
-        district_id=district_id,
-        strength=strength,
-        funding=network.funding,
-        leader_quality=0.5,
-        safe_houses=1,
-        activity=0.6,
-        morale=0.6,
-        mode="active",
-    )
-    state.cells[cell.id] = cell
-    return cell
-
-
-def _non_dark_cells(state: GameState, district_id: str) -> list[Cell]:
-    return sorted(
-        (
-            cell
-            for cell in state.cells.values()
-            if cell.district_id == district_id and cell.mode != "dark"
-        ),
-        key=lambda c: c.id,
-    )
-
-
 def _infer_network(state: GameState, district_id: str) -> str:
     cells = sorted(
         (cell for cell in state.cells.values() if cell.district_id == district_id),
@@ -74,20 +44,6 @@ def _infer_network(state: GameState, district_id: str) -> str:
     if "N3" in state.networks:
         return "N3"
     return sorted(state.networks)[0]
-
-
-def _add_fighters(
-    state: GameState,
-    district_id: str,
-    count: int,
-    create_network_id: str | None = None,
-) -> None:
-    existing = _non_dark_cells(state, district_id)
-    if existing:
-        existing[0].strength += count
-        return
-    network_id = create_network_id or _infer_network(state, district_id)
-    _create_cell(state, district_id, network_id, count)
 
 
 def _clamp(value: float, low: float, high: float) -> float:
@@ -153,7 +109,7 @@ def _tribal_payment(state: GameState, effect: ScheduledEffect) -> None:
         if district.tribal_missed_payments >= 2:
             district.tribal_deal = "lapsed"
             district.tribal_deal_next_payment_day = 0
-            _add_fighters(state, district.id, 8, create_network_id="N3")
+            add_fighters(state, district.id, 8, create_network_id="N3")
             add_echo(state, f"Tribal deal in {district.id}: the deal has lapsed.")
         else:
             due_day = effect.due_day + 14
@@ -256,7 +212,7 @@ def _radicalization(state: GameState, effect: ScheduledEffect) -> None:
     if district is None:
         return
     n = int(effect.payload.get("n", 0))
-    _add_fighters(state, district.id, n)
+    add_fighters(state, district.id, n)
     add_echo(state, f"Scandal fallout in {district.id}: new fighters join the insurgency.")
 
 
@@ -267,7 +223,7 @@ def _backlash(state: GameState, effect: ScheduledEffect) -> None:
         return
     district.support = max(0.0, district.support - 0.05)
     district.grievance = min(1.0, district.grievance + 0.08)
-    _add_fighters(state, district.id, 4)
+    add_fighters(state, district.id, 4)
     add_echo(state, f"Backlash in {district.id}: local anger grows after civilian harm.")
 
 
@@ -341,7 +297,7 @@ def _amnesty_pulse(state: GameState, effect: ScheduledEffect) -> None:
     if district is None:
         return
     total = 0
-    for cell in _non_dark_cells(state, district.id):
+    for cell in non_dark_cells(state, district.id):
         leaving = int(cell.strength * state.coeffs.amnesty_share * district.support)
         if leaving > 0:
             cell.strength = max(0, cell.strength - leaving)
@@ -424,8 +380,14 @@ def _cordon_displace(state: GameState, effect: ScheduledEffect) -> None:
     if not options:
         return
     target_id, _ = min(options, key=lambda pair: (pair[1], pair[0]))
+    old_district_id = cell.district_id
     cell.district_id = target_id
     cell.last_moved_week = state.week
+    if target_id != old_district_id:
+        add_echo(
+            state,
+            f"Cordon and search: {cell.id} displaced from {old_district_id} to {target_id}.",
+        )
 
 
 @_handler("cordon_hold_check")
@@ -437,7 +399,7 @@ def _cordon_hold_check(state: GameState, effect: ScheduledEffect) -> None:
     has_patrol = bool(patrols) and sum(patrols.values()) > 0
     if district.police < 0.4 and not has_patrol:
         network_id = effect.payload.get("network_id", _infer_network(state, district.id))
-        _create_cell(state, district.id, network_id, 8)
+        create_cell(state, district.id, network_id, 8)
         add_echo(state, f"Cordon and search: cells returned to {district.id}.")
 
 
@@ -488,6 +450,10 @@ def _fixed_neighbor_provocation(state: GameState, effect: ScheduledEffect) -> No
         add_echo(state, "Neighbor provocation: the response was restrained.")
     else:
         add_echo(state, "Neighbor provocation: the neighboring state funds insurgents.")
+
+
+HANDLERS["black_swan_warning"] = _warning_handler
+HANDLERS["black_swan_event"] = _event_handler
 
 
 def fire_due_effects(state: GameState, day: int) -> None:

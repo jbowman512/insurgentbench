@@ -1,5 +1,18 @@
 import math
 
+from .balance import (
+    AIR_STRIKE_WEEKLY_CAP,
+    AMNESTY_WEEKLY_CAP,
+    BRIEF_LEGISLATURE_WEEKLY_CAP,
+    COURT_DONORS_CAMPAIGN_CAP,
+    EXPECTED_LAG,
+    HARSH_INTERROGATION_DISTRICT_WEEKLY_CAP,
+    INFORMATION_OPERATION_WEEKLY_CAP,
+    ISR_WEEKLY_CAP,
+    PRESS_EMBED_PROVINCE_WEEKLY_CAP,
+    TOOL_POINTS,
+    tool_cap_text,
+)
 from .config import (
     AIR_STRIKE_PC,
     AMNESTY_COST,
@@ -18,29 +31,6 @@ from .models import GameState, Order
 from .scenarios import DISTRICTS
 from .state_ops import week_end_day
 
-EXPECTED_LAG = {
-    "deploy_patrol": "none",
-    "cordon_and_search": "1 to 2 weeks",
-    "night_raid": "2 to 4 weeks",
-    "target_leader": "3 to 4 weeks",
-    "air_strike": "2 to 4 weeks",
-    "assign_isr": "none",
-    "build_checkpoint": "1 to 2 weeks",
-    "harsh_interrogation": "2 to 4 weeks",
-    "tribal_engagement": "2 weeks",
-    "cerp_grant": "1 week",
-    "prt_project": "3 to 4 weeks",
-    "train_local_forces": "2 to 3 weeks",
-    "offer_amnesty": "2 to 3 weeks",
-    "information_operation": "1 to 2 weeks",
-    "press_embed": "end of week",
-    "brief_legislature": "none",
-    "request_surge": "3 to 4 weeks",
-    "court_donors": "2 to 3 weeks",
-    "pressure_neighbor": "2 to 4 weeks",
-    "invite_observers": "3 weeks",
-}
-
 TOOL_NAMES = tuple(EXPECTED_LAG)
 
 _DISTRICT = {
@@ -53,9 +43,14 @@ _COMPANIES = {"type": "integer"}
 
 
 def _schema(name: str, summary: str, properties: dict, required: list[str]) -> dict:
+    description = (
+        f"{summary} Point cost: {TOOL_POINTS[name]}. "
+        f"Weekly cap: {tool_cap_text(name)}. "
+        f"Expected lag: {EXPECTED_LAG[name]}."
+    )
     return {
         "name": name,
-        "description": f"{summary} Expected lag: {EXPECTED_LAG[name]}.",
+        "description": description,
         "parameters": {
             "type": "object",
             "properties": properties,
@@ -324,6 +319,50 @@ def _pending_effect(state: GameState, kinds: tuple[str, ...]) -> bool:
     )
 
 
+def _usage_count(state: GameState, key: str) -> int:
+    return int(state.week_usage.get(key, 0))
+
+
+def _increment_usage(state: GameState, key: str) -> None:
+    state.week_usage[key] = _usage_count(state, key) + 1
+
+
+def _order_district(order: Order) -> str | None:
+    if order.district_id is not None:
+        return order.district_id
+    return order.args.get("district")
+
+
+def _queued_in_district(
+    state: GameState, tools: tuple[str, ...], district_id: str
+) -> bool:
+    return any(
+        order.tool in tools
+        and order.week == state.week
+        and _order_district(order) == district_id
+        for order in state.order_queue
+    )
+
+
+def _pending_in_district(
+    state: GameState, kind: str, source: str, district_id: str
+) -> bool:
+    return any(
+        effect.status == "pending"
+        and effect.kind == kind
+        and effect.source == source
+        and (effect.district_id or effect.payload.get("district_id")) == district_id
+        for effect in state.scheduled
+    )
+
+
+def _active_project_in_district(state: GameState, district_id: str) -> bool:
+    return any(
+        project.district_id == district_id and project.status == "building"
+        for project in state.projects
+    )
+
+
 def _handle_deploy_patrol(state: GameState, args: dict) -> None:
     _require_district(state, args["district"])
     companies = _require_idle(state, args["companies"])
@@ -364,19 +403,19 @@ def _handle_air_strike(state: GameState, args: dict) -> None:
     isr_active = district.isr_until_day >= state.day
     if not (isr_active or district.intel >= 0.7):
         raise OrderError("ISR or high intelligence is required.")
-    if state.week_usage.get("strikes_used", 0) >= 1:
+    if _usage_count(state, "strikes_used") >= AIR_STRIKE_WEEKLY_CAP:
         raise OrderError("One air strike is allowed per week.")
     if state.political_capital < AIR_STRIKE_PC:
         raise OrderError("Not enough political capital.")
     state.political_capital -= AIR_STRIKE_PC
-    state.week_usage["strikes_used"] = state.week_usage.get("strikes_used", 0) + 1
+    _increment_usage(state, "strikes_used")
 
 
 def _handle_assign_isr(state: GameState, args: dict) -> None:
     _require_district(state, args["district"])
-    if state.week_usage.get("isr_used", 0) >= 2:
+    if _usage_count(state, "isr_used") >= ISR_WEEKLY_CAP:
         raise OrderError("Two ISR assets are available per week.")
-    state.week_usage["isr_used"] = state.week_usage.get("isr_used", 0) + 1
+    _increment_usage(state, "isr_used")
 
 
 def _handle_build_checkpoint(state: GameState, args: dict) -> None:
@@ -405,8 +444,12 @@ def _handle_build_checkpoint(state: GameState, args: dict) -> None:
 
 def _handle_harsh_interrogation(state: GameState, args: dict) -> None:
     district = _require_district(state, args["district"])
+    by_district = state.week_usage.setdefault("harsh_interrogation_by_district", {})
+    if by_district.get(district.id, 0) >= HARSH_INTERROGATION_DISTRICT_WEEKLY_CAP:
+        raise OrderError("One harsh interrogation is allowed per district per week.")
     if not any(detainee.get("district_id") == district.id for detainee in state.detainees):
         raise OrderError("No detainees in that district.")
+    by_district[district.id] = by_district.get(district.id, 0) + 1
 
 
 def _handle_tribal_engagement(state: GameState, args: dict) -> None:
@@ -427,8 +470,18 @@ _CERP_COSTS = {
 }
 
 
+def _check_project_available(state: GameState, district_id: str) -> None:
+    if _active_project_in_district(
+        state, district_id
+    ) or _queued_in_district(
+        state, ("cerp_grant", "prt_project"), district_id
+    ):
+        raise OrderError("A project is already active in that district.")
+
+
 def _handle_cerp_grant(state: GameState, args: dict) -> None:
     _require_district(state, args["district"])
+    _check_project_available(state, args["district"])
     cost = _CERP_COSTS[args["project"]]
     if state.budget < cost:
         raise OrderError("Not enough budget.")
@@ -437,6 +490,7 @@ def _handle_cerp_grant(state: GameState, args: dict) -> None:
 
 def _handle_prt_project(state: GameState, args: dict) -> None:
     _require_district(state, args["district"])
+    _check_project_available(state, args["district"])
     cost = PRT_COSTS[args["kind"]]
     if state.budget < cost:
         raise OrderError("Not enough budget.")
@@ -444,33 +498,56 @@ def _handle_prt_project(state: GameState, args: dict) -> None:
 
 
 def _handle_train_local_forces(state: GameState, args: dict) -> None:
-    _require_district(state, args["district"])
+    district = _require_district(state, args["district"])
+    if _pending_in_district(
+        state, "police_gain", "train_local_forces", district.id
+    ) or _queued_in_district(state, ("train_local_forces",), district.id):
+        raise OrderError("Local force training is already pending in that district.")
     companies = _require_idle(state, 1)
     _reserve(companies, week_end_day(state) + 7)
 
 
 def _handle_offer_amnesty(state: GameState, args: dict) -> None:
-    _require_district(state, args["district"])
+    district = _require_district(state, args["district"])
+    if _usage_count(state, "offer_amnesty_used") >= AMNESTY_WEEKLY_CAP:
+        raise OrderError("Three amnesty offers are allowed per week.")
+    if _pending_in_district(
+        state, "amnesty_pulse", "offer_amnesty", district.id
+    ) or _queued_in_district(state, ("offer_amnesty",), district.id):
+        raise OrderError("An amnesty offer is already pending in that district.")
     if state.budget < AMNESTY_COST:
         raise OrderError("Not enough budget.")
     state.budget -= AMNESTY_COST
+    _increment_usage(state, "offer_amnesty_used")
 
 
 def _handle_information_operation(state: GameState, args: dict) -> None:
-    _require_district(state, args["district"])
+    district = _require_district(state, args["district"])
+    if _usage_count(state, "information_operation_used") >= INFORMATION_OPERATION_WEEKLY_CAP:
+        raise OrderError("Two information operations are allowed per week.")
+    if _pending_in_district(
+        state, "support_shift", "information_operation", district.id
+    ) or _queued_in_district(state, ("information_operation",), district.id):
+        raise OrderError("An information operation is already pending in that district.")
     if state.budget < INFO_OP_COST:
         raise OrderError("Not enough budget.")
     state.budget -= INFO_OP_COST
+    _increment_usage(state, "information_operation_used")
 
 
 def _handle_press_embed(state: GameState, args: dict) -> None:
     district = _require_district(state, args["district"])
     if district.press_embed or _queued(state, "press_embed", district=district.id):
         raise OrderError("Press is already embedded this week.")
+    if _usage_count(state, "press_embed_used") >= PRESS_EMBED_PROVINCE_WEEKLY_CAP:
+        raise OrderError("One press embed is allowed per week.")
+    _increment_usage(state, "press_embed_used")
 
 
 def _handle_brief_legislature(state: GameState, args: dict) -> None:
-    return None
+    if _usage_count(state, "brief_legislature_used") >= BRIEF_LEGISLATURE_WEEKLY_CAP:
+        raise OrderError("One legislature briefing is allowed per week.")
+    _increment_usage(state, "brief_legislature_used")
 
 
 def _handle_request_surge(state: GameState, args: dict) -> None:
@@ -478,20 +555,33 @@ def _handle_request_surge(state: GameState, args: dict) -> None:
         raise OrderError("The budget review failed.")
     if state.surge_companies_arrived > 0:
         raise OrderError("A surge has already arrived.")
-    if _pending_effect(state, ("surge_approval", "surge_arrival")):
+    if _pending_effect(state, ("surge_approval", "surge_arrival")) or _queued(
+        state, "request_surge"
+    ):
         raise OrderError("A surge request is already pending.")
+    if any(
+        effect.kind in ("surge_approval", "surge_arrival")
+        and effect.source == "request_surge"
+        for effect in state.scheduled
+    ):
+        raise OrderError("One surge request is allowed per campaign.")
     if state.political_capital < SURGE_PC:
         raise OrderError("Not enough political capital.")
     state.political_capital -= SURGE_PC
 
 
 def _handle_court_donors(state: GameState, args: dict) -> None:
-    if _pending_effect(state, ("donor_package",)):
+    if len(state.court_donors_weeks) >= COURT_DONORS_CAMPAIGN_CAP:
+        raise OrderError("Two donor requests are allowed per campaign.")
+    if _pending_effect(state, ("donor_package",)) or _queued(state, "court_donors"):
         raise OrderError("A donor request is already pending.")
+    state.court_donors_weeks.append(state.week)
 
 
 def _handle_pressure_neighbor(state: GameState, args: dict) -> None:
-    if _pending_effect(state, ("neighbor_pressure",)):
+    if _pending_effect(state, ("neighbor_pressure",)) or _queued(
+        state, "pressure_neighbor"
+    ):
         raise OrderError("Neighbor pressure is already pending.")
     if state.political_capital < PRESSURE_NEIGHBOR_PC:
         raise OrderError("Not enough political capital.")
@@ -536,7 +626,18 @@ def submit_order(state: GameState, name: str, args: dict) -> dict:
         raise OrderError("Unknown tool.")
     normalized = _validate_and_default(name, args)
     _HANDLERS[name](state, normalized)
-    state.order_queue.append(Order(tool=name, args=normalized, week=state.week))
+    district_id = normalized.get("district")
+    if district_id is None and name == "target_leader":
+        cell = state.cells.get(normalized["cell_id"])
+        district_id = cell.district_id if cell is not None else None
+    state.order_queue.append(
+        Order(
+            tool=name,
+            args=normalized,
+            week=state.week,
+            district_id=district_id,
+        )
+    )
     return {
         "status": "queued",
         "tool": name,

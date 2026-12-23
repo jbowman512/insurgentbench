@@ -2,7 +2,7 @@
 {% block title %}{{ row.model }} seed {{ row.seed }}{% endblock %}
 {% block content %}
 <h1>{{ row.model }} - seed {{ row.seed }}</h1>
-<p>Provider: {{ row.provider }}. Status: {{ row.status }}.</p>
+<p>Provider: {{ row.provider }}. Status: {{ row.status }}{% if row.status_detail %} - {{ row.status_detail }}{% endif %}.</p>
 
 {% if chart %}
 <h2>Weekly chart</h2>

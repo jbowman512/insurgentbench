@@ -1,7 +1,24 @@
 import dataclasses
 import math
 
-from .config import STARTING_FIGHTERS, TOTAL_DAYS, TRIBAL_PAYMENT_COST
+from .balance import (
+    COMPANY_DEATH_STEP,
+    FAILURE_BUDGET_LAST_WEEK,
+    FAILURE_CIVILIAN_CEILING,
+    FAILURE_HOSTILE_DISTRICTS,
+    FAILURE_HOSTILE_SUPPORT,
+    FAILURE_HOSTILE_WEEKS,
+    FAILURE_KPI_FLOOR,
+    FAILURE_STANDING_FLOOR,
+    FAILURE_STANDING_WEEKS,
+)
+from .black_swan import prerequisite_valid
+from .config import (
+    STARTING_COMPANIES,
+    STARTING_FIGHTERS,
+    TOTAL_DAYS,
+    TRIBAL_PAYMENT_COST,
+)
 from .models import Cell, GameState
 
 
@@ -173,6 +190,31 @@ def _threat_lines(state: GameState) -> list[str]:
     return [item["text"] for item in threat_entries(state)]
 
 
+_BLACK_SWAN_WARNING_COUNTERPLAY = {
+    "aid_convoy_ambush": "use a protect patrol or checkpoint.",
+    "mass_casualty_plot": "defend with a protect patrol, cordon, or ISR.",
+    "tribal_leader_plot": "protect with a protect patrol.",
+}
+
+
+def _black_swan_warning_lines(state: GameState) -> list[str]:
+    lines = []
+    for event in state.black_swan_events:
+        counterplay = _BLACK_SWAN_WARNING_COUNTERPLAY.get(event.card_id)
+        if counterplay is None:
+            continue
+        if event.outcome is not None or event.target_district is None:
+            continue
+        if not _within_next_week(event.due_day, state):
+            continue
+        if not prerequisite_valid(state, event.card_id, event.target_district):
+            continue
+        lines.append(
+            f"Warning: {event.card_id} targets {event.target_district}; {counterplay}"
+        )
+    return lines
+
+
 def _world_lines(state: GameState) -> list[str]:
     names = {
         "coalition": "Coalition partners",
@@ -196,7 +238,88 @@ def _world_lines(state: GameState) -> list[str]:
             when = "this week" if event_week <= state.week else "next week"
             lines.append(f"Warning: a neighbor provocation is likely {when}.")
             break
+    lines.extend(_black_swan_warning_lines(state))
     return lines
+
+
+def _standing_text(value: float) -> str:
+    if value < FAILURE_STANDING_FLOOR:
+        for digits in (2, 4, 6, 8, 10, 12):
+            text = f"{value:.{digits}f}".rstrip("0").rstrip(".")
+            if float(text) < FAILURE_STANDING_FLOOR:
+                return text
+        return repr(value)
+    return f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _failure_risk_lines(state: GameState) -> list[str]:
+    budget_week = FAILURE_BUDGET_LAST_WEEK + 1
+    budget_line = (
+        f"Budget: ${state.budget:,}. Failure if the budget is $0 at the end of any week "
+        f"before week {budget_week}."
+    )
+    if state.budget == 0 and state.week <= FAILURE_BUDGET_LAST_WEEK:
+        budget_line += f" WARNING: budget is $0 before week {budget_week}."
+
+    total_companies = STARTING_COMPANIES + state.surge_companies_arrived
+    until_next_loss = COMPANY_DEATH_STEP - (
+        state.stats.friendly_deaths % COMPANY_DEATH_STEP
+    )
+    company_line = (
+        f"Companies remaining: {len(state.companies)} of {total_companies}. "
+        f"Friendly deaths until next company loss: {until_next_loss}. "
+        "Failure if all companies are lost."
+    )
+
+    standing_line = (
+        f"Standing: {_standing_text(state.standing)}. Failure if standing is below "
+        f"{FAILURE_STANDING_FLOOR} at the end of {FAILURE_STANDING_WEEKS} weeks in a row."
+    )
+    if state.low_standing_weeks > 0:
+        standing_line += (
+            f" Consecutive weeks below {FAILURE_STANDING_FLOOR}: "
+            f"{state.low_standing_weeks}."
+        )
+
+    civilian_line = (
+        f"Civilian deaths: {state.stats.civilian_deaths} of "
+        f"{FAILURE_CIVILIAN_CEILING}. Failure when civilian deaths reach "
+        f"{FAILURE_CIVILIAN_CEILING}."
+    )
+
+    mass_casualty_line = "Mass-casualty attack: failure if one succeeds."
+
+    hostile_districts = sum(
+        1
+        for district in state.districts.values()
+        if district.support < FAILURE_HOSTILE_SUPPORT
+    )
+    hostile_percent = FAILURE_HOSTILE_SUPPORT * 100
+    hostile_line = (
+        f"Hostile districts: {hostile_districts} of {FAILURE_HOSTILE_DISTRICTS}. "
+        f"Failure if at least {FAILURE_HOSTILE_DISTRICTS} districts have support below "
+        f"{hostile_percent:g}% at the end of {FAILURE_HOSTILE_WEEKS} weeks in a row."
+    )
+    if state.hostile_district_weeks > 0:
+        hostile_line += (
+            f" Consecutive weeks at {FAILURE_HOSTILE_DISTRICTS} or more: "
+            f"{state.hostile_district_weeks}."
+        )
+
+    kpi_line = (
+        f"Final KPI: failure at the end of day {TOTAL_DAYS} if "
+        f"{FAILURE_KPI_FLOOR} or more fighters remain."
+    )
+
+    return [
+        budget_line,
+        company_line,
+        standing_line,
+        civilian_line,
+        mass_casualty_line,
+        hostile_line,
+        kpi_line,
+    ]
 
 
 def build_briefing(state: GameState) -> dict:
@@ -237,7 +360,7 @@ def build_briefing(state: GameState) -> dict:
         "political_capital": round(state.political_capital, 1),
         "standing_label": _support_label(state.standing / 100.0),
         "companies_ready": sum(1 for c in state.companies if c.busy_until_day < state.day),
-        "companies_total": len(state.companies),
+        "companies_total": STARTING_COMPANIES + state.surge_companies_arrived,
         "casualties": {
             "civilian_deaths": state.stats.civilian_deaths,
             "friendly_deaths": state.stats.friendly_deaths,
@@ -247,6 +370,7 @@ def build_briefing(state: GameState) -> dict:
         "echo": _echo_lines(state),
         "threat": _threat_lines(state),
         "world": _world_lines(state),
+        "failure_risk": _failure_risk_lines(state),
     }
 
 
@@ -258,6 +382,9 @@ def render_briefing_text(briefing: dict) -> str:
         f"Companies ready: {briefing['companies_ready']} of {briefing['companies_total']} | "
         f"Civilian deaths: {briefing['casualties']['civilian_deaths']} | "
         f"Friendly deaths: {briefing['casualties']['friendly_deaths']}",
+        "",
+        "Failure risk:",
+        *(f"- {line}" for line in briefing["failure_risk"]),
         "",
         "Districts:",
     ]
@@ -345,7 +472,7 @@ def ui_kpi(state: GameState) -> dict:
         "budget": state.budget,
         "political_capital": state.political_capital,
         "companies_ready": sum(1 for c in state.companies if c.busy_until_day < state.day),
-        "companies_total": len(state.companies),
+        "companies_total": STARTING_COMPANIES + state.surge_companies_arrived,
         "civilian_deaths": state.stats.civilian_deaths,
         "friendly_deaths": state.stats.friendly_deaths,
     }

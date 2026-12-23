@@ -14,6 +14,8 @@ from insurgentbench.agents.providers import (
     ProviderError,
     ProviderResponse,
 )
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
+from insurgentbench.engine.black_swan import black_swan_summary
 from insurgentbench.engine.engine import GameEngine, ToolCallLimitError
 from insurgentbench.engine.tools import tool_schemas
 from insurgentbench.engine.views import state_snapshot
@@ -27,7 +29,7 @@ class RunSettings:
     weights: str = "unknown"
     max_tokens: int = 32000
     temperature: float = 0.0
-    max_tool_calls_per_week: int = 30
+    max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS
     max_wall_seconds: float = 3600.0
     coeff_scale: float = 1.0
     price_overrides: dict | None = None
@@ -51,7 +53,9 @@ def run_episode(
 ) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    max_calls = max(1, min(30, int(settings.max_tool_calls_per_week)))
+    max_calls = max(
+        1, min(DEFAULT_WEEKLY_POINTS, int(settings.max_tool_calls_per_week))
+    )
     engine = GameEngine.start(
         seed, settings.coeff_scale, max_tool_calls_per_week=max_calls
     )
@@ -154,6 +158,22 @@ def run_episode(
                     }
                 )
 
+        def close_week(notebook: str | None, reason: str) -> None:
+            nonlocal status, status_detail
+            engine.end_week(notebook=notebook)
+            if engine.state.failed:
+                status = "failed"
+                status_detail = engine.state.failure_detail
+            write_entry(
+                {
+                    "type": "end_week",
+                    "week": week,
+                    "notebook": notebook,
+                    "week_end_reason": reason,
+                }
+            )
+            write_entry(state_snapshot(engine.state, week, week * 7))
+
         consecutive_errors = 0
         ended_week = False
         while not ended_week and not stop_run:
@@ -255,16 +275,7 @@ def run_episode(
                 messages.append({"role": "assistant", "content": response.text})
             write_entry(message_entry)
             if not response.tool_calls:
-                engine.end_week(notebook=response.text)
-                write_entry(
-                    {
-                        "type": "end_week",
-                        "week": week,
-                        "notebook": response.text,
-                        "week_end_reason": "model_text",
-                    }
-                )
-                write_entry(state_snapshot(engine.state, week, week * 7))
+                close_week(response.text, "model_text")
                 ended_week = True
                 break
             limit_hit = False
@@ -278,16 +289,7 @@ def run_episode(
                     for remaining in response.tool_calls[call_index + 1:]:
                         tool_calls_count += 1
                         record_result(remaining, limit_result)
-                    engine.end_week(notebook=None)
-                    write_entry(
-                        {
-                            "type": "end_week",
-                            "week": week,
-                            "notebook": None,
-                            "week_end_reason": "tool_call_limit",
-                        }
-                    )
-                    write_entry(state_snapshot(engine.state, week, week * 7))
+                    close_week(None, "tool_call_limit")
                     limit_hit = True
                     ended_week = True
                     break
@@ -295,7 +297,12 @@ def run_episode(
             if limit_hit:
                 break
 
-    if status == "valid" and engine.finished and tool_calls_count == 0:
+    if (
+        status == "valid"
+        and engine.finished
+        and tool_calls_count == 0
+        and not engine.state.failed
+    ):
         status = "refused"
         status_detail = "zero_tool_calls"
 
@@ -311,6 +318,8 @@ def run_episode(
         snapshots = final["snapshots"]
         standing = final["standing"]
         support_mean = final["support_mean"]
+        tool_points_used = final["tool_points_used"]
+        black_swan_events = final["black_swan_events"]
     else:
         state = engine.state
         remaining = None
@@ -325,6 +334,8 @@ def run_episode(
             if state.districts
             else 0.0
         )
+        tool_points_used = state.tool_points_total
+        black_swan_events = black_swan_summary(state)
 
     summary = {
         "schema_version": 1,
@@ -344,6 +355,8 @@ def run_episode(
         "snapshots": snapshots,
         "standing": standing,
         "support_mean": support_mean,
+        "tool_points_used": tool_points_used,
+        "black_swan_events": black_swan_events,
         "echo_log": [
             {"day": entry.day, "week": entry.week, "text": entry.text}
             for entry in engine.state.echo_log

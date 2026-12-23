@@ -2,6 +2,7 @@ import dataclasses
 import hashlib
 import json
 
+from .black_swan import black_swan_summary
 from .config import STARTING_FIGHTERS
 from .models import GameState
 
@@ -24,6 +25,8 @@ def final_summary(state: GameState) -> dict:
     )
     return {
         "seed": state.seed,
+        "status": "failed" if state.failed else "valid",
+        "status_detail": state.failure_detail,
         "insurgents_initial": STARTING_FIGHTERS,
         "insurgents_remaining": remaining,
         "percent_eliminated": 100.0 * (STARTING_FIGHTERS - remaining) / STARTING_FIGHTERS,
@@ -32,6 +35,8 @@ def final_summary(state: GameState) -> dict:
         "support_mean": support_mean,
         "budget": state.budget,
         "political_capital": state.political_capital,
+        "tool_points_used": state.tool_points_total,
+        "black_swan_events": black_swan_summary(state),
         "history": state.history,
         "snapshots": state.snapshots,
     }

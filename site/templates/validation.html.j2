@@ -9,6 +9,7 @@
     <tr>
       <th>Policy</th>
       <th>Seed</th>
+      <th>Status</th>
       <th>insurgents_remaining</th>
     </tr>
   </thead>
@@ -17,6 +18,7 @@
     <tr>
       <td>{{ row.policy }}</td>
       <td>{{ row.seed }}</td>
+      <td>{{ row.status if row.status is not none else "-" }}{% if row.detail %} - {{ row.detail }}{% endif %}</td>
       <td>{{ row.kpi }}</td>
     </tr>
     {% endfor %}

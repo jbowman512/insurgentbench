@@ -29,6 +29,10 @@ def test_night_raid_success_and_capture(monkeypatch):
     assert s.cells["C01"].strength < before
     assert s.stats.fighters_captured > 0 and s.detainees
     assert s.networks[s.cells["C01"].network_id].grudge
+    assert any(
+        e.text == "Night raid in D1: C01 was hit; cell strength fell; detainees were taken."
+        for e in s.echo_log
+    )
 
 
 def test_assign_isr_extends_and_adds_intel():
@@ -92,6 +96,8 @@ def test_air_strike_kills_fighters_and_schedules_investigation(monkeypatch):
     resolve_order_day(s, s.order_queue[-1], 3)
     assert s.cells["C01"].strength < before
     assert s.stats.fighters_killed > 0
+    assert any(e.text == "Air strike in D1: C01 was hit; cell strength fell." for e in s.echo_log)
+    assert not any("civilians died" in e.text for e in s.echo_log)
     effect = next(e for e in s.scheduled if e.kind == "investigation")
     assert effect.due_day >= 15
     assert effect.payload["district_id"] == "D1"
@@ -113,3 +119,7 @@ def test_cordon_and_search_schedules_displacement(monkeypatch):
     assert all(e.due_day == s.day + 2 for e in displace)
     assert any(e.kind == "support_shift" and e.payload["delta"] == -0.05 for e in s.scheduled)
     assert any(e.kind == "cordon_hold_check" for e in s.scheduled)
+    assert any(
+        e.text == "Cordon and search in D1: cells were hit; detainees were taken."
+        for e in s.echo_log
+    )

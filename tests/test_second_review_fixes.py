@@ -2,13 +2,13 @@ import json
 
 import pytest
 
-from insurgentbench.engine import insurgent
+from insurgentbench.engine import insurgent, rules
 from insurgentbench.engine.config import Coeffs
 from insurgentbench.engine.dynamics import run_daily_dynamics
 from insurgentbench.engine.engine import GameEngine
 from insurgentbench.engine.events import fire_due_effects
 from insurgentbench.engine.insurgent import resolve_attack
-from insurgentbench.engine.models import EchoEntry, Grudge, PlannedAttack
+from insurgentbench.engine.models import EchoEntry, Grudge, Order, PlannedAttack
 from insurgentbench.engine.scenarios import make_initial_state
 from insurgentbench.engine.state_ops import schedule_effect
 from insurgentbench.engine.views import build_briefing
@@ -151,7 +151,8 @@ def test_recruitment_runs_on_day_70_under_normal_conditions():
     assert cell.strength > before
 
 
-def test_verify_handles_bad_encoding_and_malformed_prices(tmp_path):
+def test_verify_handles_bad_encoding_and_malformed_prices(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     from insurgentbench.agents.loop import RunSettings, run_episode
     from insurgentbench.agents.providers import ProviderResponse, ToolCall
     from insurgentbench.agents.verify import verify_run
@@ -254,6 +255,14 @@ def test_failed_attack_stats_do_not_exceed_cell_strength(monkeypatch):
 def test_scaled_successful_attack_kills_at_least_one(monkeypatch):
     state = make_initial_state(101, Coeffs().scaled(0.8))
     cell = state.cells["C01"]
+    state.order_queue.append(
+        Order(
+            tool="deploy_patrol",
+            args={"district": cell.district_id, "companies": 1, "posture": "presence"},
+            week=state.week,
+            district_id=cell.district_id,
+        )
+    )
     monkeypatch.setattr(insurgent, "check", lambda *a, **k: True)
     monkeypatch.setattr(insurgent, "roll", lambda *a, **k: 0.0)
     attack = PlannedAttack(
@@ -272,10 +281,10 @@ def test_prompt_uses_configured_tool_call_limit():
     from insurgentbench.agents.prompts import prompt_hash, system_prompt, weekly_messages
 
     text = system_prompt("tools", max_tool_calls=5)
-    assert "5 tool calls" in text and "30 tool calls" not in text
+    assert "5 action points" in text and "30 action points" not in text
     state = make_initial_state(101)
     messages = weekly_messages(state, "tools", max_tool_calls=5)
-    assert "5 tool calls" in messages[0]["content"]
+    assert "5 action points" in messages[0]["content"]
     assert prompt_hash("tools", 5) != prompt_hash("tools", 30)
 
 
@@ -325,7 +334,8 @@ def test_provider_rejects_malformed_shapes_with_provider_error():
         p2.complete([{"role": "user", "content": "hi"}], [])
 
 
-def test_echo_log_keeps_early_entries_in_summary_state():
+def test_echo_log_keeps_early_entries_in_summary_state(monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
     engine = GameEngine.start(101)
     engine.apply_order("invite_observers", {})
     for _ in range(12):

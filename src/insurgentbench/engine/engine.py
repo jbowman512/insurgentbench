@@ -1,4 +1,5 @@
-from . import scoring, views
+from . import rules, scoring, views
+from .balance import DEFAULT_WEEKLY_POINTS, TOOL_POINTS
 from .config import Coeffs
 from .insurgent import plan_insurgency
 from .models import GameState
@@ -12,17 +13,22 @@ class ToolCallLimitError(RuntimeError):
 
 
 class GameEngine:
-    def __init__(self, state: GameState, max_tool_calls_per_week: int = 30):
+    def __init__(
+        self,
+        state: GameState,
+        max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS,
+    ):
         self.state = state
-        self.max_tool_calls_per_week = max(1, min(30, int(max_tool_calls_per_week)))
-        self._extra_tool_calls = 0
+        self.max_tool_calls_per_week = max(
+            1, min(DEFAULT_WEEKLY_POINTS, int(max_tool_calls_per_week))
+        )
 
     @classmethod
     def start(
         cls,
         seed: int,
         coeff_scale: float = 1.0,
-        max_tool_calls_per_week: int = 30,
+        max_tool_calls_per_week: int = DEFAULT_WEEKLY_POINTS,
     ) -> "GameEngine":
         coeffs = Coeffs().scaled(coeff_scale)
         state = make_initial_state(seed, coeffs)
@@ -47,22 +53,31 @@ class GameEngine:
     def briefing(self) -> dict:
         return views.build_briefing(self.state)
 
+    def _record_tool_use(self, points: int) -> None:
+        usage = self.state.week_usage
+        usage["tool_points_used"] = usage.get("tool_points_used", 0) + points
+        usage["tool_calls"] = usage.get("tool_calls", 0) + 1
+        self.state.tool_points_total += points
+
     def apply_order(self, name: str, args: dict) -> dict:
         if self.state.finished:
             raise RuntimeError("The campaign is over.")
-        total_calls = (
-            self.state.week_usage.get("tool_calls", 0) + self._extra_tool_calls + 1
+        remaining = max(
+            0,
+            self.max_tool_calls_per_week
+            - self.state.week_usage.get("tool_points_used", 0),
         )
-        if total_calls > self.max_tool_calls_per_week:
+        if name in TOOL_POINTS:
+            if remaining < TOOL_POINTS[name]:
+                raise ToolCallLimitError("tool_call_limit")
+        elif remaining < 1:
             raise ToolCallLimitError("tool_call_limit")
         try:
             result = submit_order(self.state, name, args)
         except OrderError as exc:
-            self._extra_tool_calls += 1
+            self._record_tool_use(1)
             return {"ok": False, "error": str(exc)}
-        self.state.week_usage["tool_calls"] = (
-            self.state.week_usage.get("tool_calls", 0) + 1
-        )
+        self._record_tool_use(TOOL_POINTS[name])
         return {"ok": True, **result}
 
     def end_week(self, notebook: str | None = None) -> None:
@@ -76,12 +91,16 @@ class GameEngine:
         if self.state.week == 6:
             self.state.snapshots.append(views.snapshot(self.state))
         finish_week(self.state)
-        self._extra_tool_calls = 0
+        failure = rules.check_failures(self.state)
+        if failure is not None:
+            self.state.failed = True
+            self.state.failure_detail = failure
+            self.state.finished = True
         if self.state.week == 12:
             self.state.finished = True
             self.state.day = 84
             self.state.snapshots.append(views.snapshot(self.state))
-        else:
+        elif not self.state.finished:
             self.state.week += 1
             self.state.day = (self.state.week - 1) * 7 + 1
             plan_insurgency(self.state)

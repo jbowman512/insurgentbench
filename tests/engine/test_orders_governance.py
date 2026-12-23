@@ -23,7 +23,7 @@ def test_brief_legislature_halves_when_standing_low():
     s.standing = 20
     s.political_capital = 10
     run_one(s, "brief_legislature", {"focus": "progress"})
-    assert s.political_capital == 14 and 1 in s.legislature_briefed_weeks
+    assert s.political_capital == 12 and 1 in s.legislature_briefed_weeks
 
 
 def test_invite_observers_sets_until_day():

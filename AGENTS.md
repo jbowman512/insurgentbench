@@ -28,6 +28,8 @@ insurgentbench build-site --results results --out site/dist --site site
 ## Layout
 
 - `src/insurgentbench/engine/` holds the pure engine and state model.
+- `src/insurgentbench/engine/balance.py` holds shared point costs, weekly caps, failure thresholds, and timing text.
+- `src/insurgentbench/engine/black_swan.py` holds the black-swan schedule, warnings, and event handlers.
 - `src/insurgentbench/agents/` holds providers, prompts, cost, loop, and verification.
 - `src/insurgentbench/baselines/` holds scripted policies.
 - `src/insurgentbench/sitegen/` holds the static site builder.
@@ -49,4 +51,7 @@ insurgentbench build-site --results results --out site/dist --site site
 - Write user-facing docs, CLI help, and commit messages in Simplified Technical English.
 - Use repository-relative paths only. Do not add home-directory paths.
 - Keep all 20 tools and their costs in sync across the engine, docs, and tests.
+- Build tool schemas, prompts, briefing risk lines, and docs from shared constants in `engine/balance.py`.
+- Check both state and the current week order queue for pending and weekly limits.
+- Keep valid and failed run handling in sync across the loop, verification, site, and baseline output.
 - Run `pytest -q` before a commit.

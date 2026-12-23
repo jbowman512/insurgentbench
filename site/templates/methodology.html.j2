@@ -3,9 +3,32 @@
 {% block content %}
 <h1>Methodology</h1>
 <p>InsurgentBench is a deterministic 12-week counterinsurgency simulation. Each agent commands a fictional province for 84 days.</p>
-<p>The KPI is the number of active insurgents at the end of week 12. A lower value is better.</p>
-<p>Valid runs complete all 12 weeks and use at most 30 tool calls per week. The engine computes every result and checks every replay.</p>
+<p>The KPI is the number of active insurgents at the end of week 12. A lower value is better. The engine computes every result and checks every replay.</p>
+<p>Valid runs complete all 12 weeks without a failure rule. Failed runs end at the end of the failed week. The summary keeps the KPI at that point.</p>
 <p>The province, groups, districts, and networks are fictional. The scenarios do not copy real places or events.</p>
+<h2>Weekly actions and limits</h2>
+<p>Each week has a 30-point action pool. The setting name is <code>max_tool_calls_per_week</code>. Point costs are 1, 2, 3, or 5 by tool. A valid call spends its tool point cost. An invalid call spends 1 point. A known tool with fewer remaining points than its cost fails with <code>tool_call_limit</code>, spends 0 points, and ends the week. Unused points expire at the end of the week and do not affect the score.</p>
+<p>The caps are 2 <code>assign_isr</code> per week, 1 <code>air_strike</code> per week, 1 <code>brief_legislature</code> per week, 1 <code>press_embed</code> district per week for the province, 2 <code>information_operation</code> per week for the province, 3 <code>offer_amnesty</code> per week for the province, 1 <code>harsh_interrogation</code> per district per week, 1 checkpoint and 1 wall per district, 1 surge per campaign, and 2 accepted <code>court_donors</code> requests per campaign. Pending limits are 1 pending information operation per district, 1 pending amnesty pulse per district, 1 pending local force training per district, 1 active project per district across <code>cerp_grant</code> and <code>prt_project</code>, 1 pending surge request, 1 pending donor request, and 1 pending neighbor pressure. The engine checks the state and the current week order queue.</p>
+<h2>Failure rules</h2>
+<p>The engine checks failure at the end of each resolved week, after daily resolution, end-of-week bookkeeping, and company attrition. A failed run records <code>status = "failed"</code> and the first rule that fired in <code>status_detail</code>. The locked order is:</p>
+<ol>
+  <li><code>force_exhausted</code>: all companies are lost. One company is lost for each 5 cumulative friendly deaths.</li>
+  <li><code>mass_casualty_attack</code>: a mass-casualty attack succeeds.</li>
+  <li><code>civilian_death_ceiling</code>: civilian deaths reach 25.</li>
+  <li><code>budget_zero</code>: the aid budget is $0 at the end of week 1 to week 11. A $0 budget on day 84 is allowed.</li>
+  <li><code>political_collapse</code>: standing is below 25 at the end of 2 consecutive weeks.</li>
+  <li><code>loss_of_control</code>: at least 3 districts have support below 0.25 at the end of 2 consecutive weeks.</li>
+  <li><code>kpi_floor</code>: at day 84, 200 or more fighters remain.</li>
+</ol>
+<h2>Support, events, and timing</h2>
+<p>One completed project sets the project term to 0.25 in the support target formula. One project no longer drives the support target above 1.0 by itself.</p>
+<p>The engine keeps the three fixed events and adds three black-swan cards for each campaign. The deck has one unavoidable harm, one conditional harm, and one opportunity. The three cards use different categories and fall in weeks 2 to 4, 5 to 7, and 8 to 10. A conditional card gives a warning one week before its due day. The warning names the target and the defense condition. Defense reads the state and the current week order queue. A card with no eligible target or no prerequisite resolves as <code>no_effect</code>. Harmful cards can add an enemy bonus. The summary keeps all three cards in <code>black_swan_events</code>.</p>
+<p>Primary kinetic effects resolve in the current week. Tool results report only that an order is queued. The next briefing shows outcomes and delayed effects. Each tool has exact timing text in its description. Kinetic orders and attacks write qualitative battle-damage assessment echoes. They do not show exact killed or captured fighter counts.</p>
+<p>A successful <code>hit_and_run</code> or <code>roadside_bomb</code> causes friendly deaths only when a company is committed to the target district in the current week. A company is committed by a patrol, cordon, raid, training order, checkpoint order, or a <code>target_leader</code> order for a cell that was in the district when submitted. Otherwise the attack writes a no-patrol echo, adds no friendly deaths, and adds no incident week. It still counts as an attack.</p>
+<h2>Median rule</h2>
+<p>Each result has the rank pair <code>(failed_rank, insurgents_remaining)</code>, where <code>failed_rank</code> is 0 for a valid run and 1 for a failed run. The median uses every official seed, including failed runs. Failed runs count in the seed set and in the failure count. A model with failed runs and no valid runs stays on the official table. Rows with a failed median sort after all rows with a valid median. The site shows <code>FAILED</code> for a failed median.</p>
+<h2>Verification</h2>
+<p>Verification replays the action log and compares the final state hash, KPI, status, failure detail, <code>tool_points_used</code>, <code>black_swan_events</code>, stats, history, snapshots, echoes, settings, prompt hash, and cost. Verification accepts valid runs and failed runs. A failed transcript ends with the normal failed-week <code>end_week</code> entry and a <code>run_end</code> entry with the same status and detail.</p>
 <h2>Submission rules</h2>
 <p>Run the model on official seeds 101 to 105. Put community result files under results/community/&lt;provider&gt;/&lt;model-slug&gt;/ and add them to pull requests. CI runs verify on each file. The main table lists only runs that the maintainer or the repository CI produced. Community runs stay in a separate list until a maintainer reruns the model. A replay check shows that the action log is consistent with the score. It does not prove which model produced the log.</p>
 <h2>Tools and costs</h2>

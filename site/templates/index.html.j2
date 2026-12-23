@@ -21,11 +21,13 @@
       <th><button type="button" class="sort" data-sort="cost">Cost per run</button></th>
       <th><button type="button" class="sort" data-sort="efficiency">Efficiency</button></th>
       <th>Valid runs</th>
+      <th>Failed runs</th>
     </tr>
   </thead>
   <tbody>
     {% for row in leaderboard %}
     <tr data-weights="{{ row.weights }}"
+        data-median-failed="{{ 'true' if row.median_failed else 'false' }}"
         data-kpi="{{ row.median_kpi if row.median_kpi is not none else '' }}"
         data-cost="{{ row.median_cost_usd if row.median_cost_usd is not none else '' }}"
         data-efficiency="{% if row.median_cost_usd and row.median_cost_usd > 0 and row.median_percent_eliminated is not none %}{{ row.median_percent_eliminated / row.median_cost_usd }}{% endif %}">
@@ -33,11 +35,12 @@
       <td><a href="models/{{ row.page_file }}">{{ row.model }}</a></td>
       <td>{{ row.provider }}</td>
       <td>{{ row.weights }}</td>
-      <td>{{ row.median_kpi if row.median_kpi is not none else "-" }}</td>
-      <td>{{ row.median_percent_eliminated if row.median_percent_eliminated is not none else "-" }}</td>
+      <td>{% if row.median_failed %}FAILED{% elif row.median_kpi is not none %}{{ row.median_kpi }}{% else %}-{% endif %}</td>
+      <td>{% if row.median_failed %}FAILED{% elif row.median_percent_eliminated is not none %}{{ row.median_percent_eliminated }}{% else %}-{% endif %}</td>
       <td>{{ row.median_cost_usd if row.median_cost_usd is not none else "unknown" }}</td>
       <td>{{ "%0.2f"|format(row.median_percent_eliminated / row.median_cost_usd) if row.median_cost_usd and row.median_cost_usd > 0 and row.median_percent_eliminated is not none else "-" }}</td>
       <td>{{ row.valid }}</td>
+      <td>{{ row.failed }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -54,16 +57,20 @@
       <th>Weights</th>
       <th>Median KPI</th>
       <th>Valid runs</th>
+      <th>Failed runs</th>
     </tr>
   </thead>
   <tbody>
     {% for row in community %}
-    <tr data-weights="{{ row.weights }}">
+    <tr data-weights="{{ row.weights }}"
+        data-median-failed="{{ 'true' if row.median_failed else 'false' }}"
+        data-kpi="{{ row.median_kpi if row.median_kpi is not none else '' }}">
       <td><span class="community-label">community</span> <a href="models/{{ row.page_file }}">{{ row.model }}</a></td>
       <td>{{ row.provider }}</td>
       <td>{{ row.weights }}</td>
-      <td>{{ row.median_kpi if row.median_kpi is not none else "-" }}</td>
+      <td>{% if row.median_failed %}FAILED{% elif row.median_kpi is not none %}{{ row.median_kpi }}{% else %}-{% endif %}</td>
       <td>{{ row.valid }}</td>
+      <td>{{ row.failed }}</td>
     </tr>
     {% endfor %}
   </tbody>
@@ -112,8 +119,14 @@
       rows.sort(function (a, b) {
         var av = a.getAttribute("data-" + key);
         var bv = b.getAttribute("data-" + key);
+        if (av === "" && bv === "") { return 0; }
         if (av === "") { return 1; }
         if (bv === "") { return -1; }
+        if (key === "kpi") {
+          var af = a.getAttribute("data-median-failed") === "true";
+          var bf = b.getAttribute("data-median-failed") === "true";
+          if (af !== bf) { return af ? 1 : -1; }
+        }
         return parseFloat(av) - parseFloat(bv);
       });
       for (var k = 0; k < rows.length; k += 1) {

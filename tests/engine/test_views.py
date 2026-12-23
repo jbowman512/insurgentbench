@@ -11,6 +11,7 @@ from insurgentbench.engine.views import (
     snapshot,
     state_snapshot,
     threat_entries,
+    ui_kpi,
     weekly_report_text,
 )
 
@@ -170,3 +171,51 @@ def test_state_snapshot_includes_dark_cells():
     cell = next(item for item in snap["cells"] if item["id"] == "C01")
     assert cell["mode"] == "dark"
     assert cell["strength"] == s.cells["C01"].strength
+
+
+def test_failure_risk_has_seven_stable_lines_and_budget_warning():
+    state = make_initial_state(101)
+    state.budget = 0
+    state.low_standing_weeks = 1
+    state.hostile_district_weeks = 2
+    state.districts["D1"].support = 0.1
+    state.districts["D2"].support = 0.1
+    state.districts["D3"].support = 0.1
+    state.cells["C01"].strength -= 1
+    remaining = sum(c.strength for c in state.cells.values())
+    assert remaining == 199
+    risk = build_briefing(state)["failure_risk"]
+    assert len(risk) == 7
+    assert "WARNING" in risk[0] and "$0" in risk[0]
+    assert "of 25" in risk[3]
+    assert "200" in risk[6] and str(remaining) not in risk[6]
+    assert "Consecutive weeks below 25: 1" in risk[2]
+    assert "Consecutive weeks at 3 or more: 2" in risk[5]
+    assert "Failure risk:" in render_briefing_text(build_briefing(state))
+
+
+def test_failure_risk_standing_does_not_round_below_floor_up_to_floor():
+    state = make_initial_state(101)
+    state.standing = 24.96
+    risk = build_briefing(state)["failure_risk"]
+    assert "Standing: 24.96." in risk[2]
+    assert "Standing: 25." not in risk[2]
+
+
+def test_failure_risk_has_no_budget_warning_on_final_week():
+    state = make_initial_state(101)
+    state.week = 12
+    state.budget = 0
+    risk = build_briefing(state)["failure_risk"]
+    assert len(risk) == 7
+    assert "$0" in risk[0]
+    assert "WARNING" not in risk[0]
+
+
+def test_companies_total_includes_surge_arrivals():
+    state = make_initial_state(101)
+    assert build_briefing(state)["companies_total"] == 6
+    assert ui_kpi(state)["companies_total"] == 6
+    state.surge_companies_arrived = 3
+    assert build_briefing(state)["companies_total"] == 9
+    assert ui_kpi(state)["companies_total"] == 9

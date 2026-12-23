@@ -7,6 +7,31 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- Add terminal mission failure states, company attrition, failed-run median ranking, and `FAILED` site display.
+- Add weighted weekly action points, tool caps, pending limits, and shared balance constants.
+- Add a seeded, stratified black-swan event deck with warnings, defenses, enemy bonuses, and summary tracking.
+- Add qualitative battle-damage assessment echoes for kinetic orders and attacks.
+- Add `tool_points_used` and `black_swan_events` to run summaries and verification.
+
+### Changed
+
+- Change the support target project term to 0.25.
+- Make press embeds add standing only when the district has a matching company operation.
+- Change the legislature briefing gain to +4 political capital, or +2 when standing is below 30 or friendly deaths are above 20.
+- Update `expected_lag` text to name primary effects and delayed consequences.
+- Include failed runs in model medians as worst-rank outcomes.
+- Update baselines, validation results, README, and docs for the new rules.
+
+### Fixed
+
+- Stop successful patrol attacks from causing friendly deaths when no company is committed to the district.
+- Reject same-response calls that bypass tool limits, pending effects, or active projects.
+- Tighten transcript verification for failed runs and snapshot positions.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

@@ -14,6 +14,7 @@ from insurgentbench.agents.providers import (
 from insurgentbench.agents.run_config import load_run_config
 from insurgentbench.agents.verify import verify_run
 from insurgentbench.baselines.policies import run_all
+from insurgentbench.engine.balance import DEFAULT_WEEKLY_POINTS
 from insurgentbench.engine.config import OFFICIAL_SEEDS
 
 _DEFAULT_BASE_URL = {
@@ -136,7 +137,10 @@ def _command_run(args) -> int:
         max_tokens=_pick(args.max_tokens, config, "max_tokens", 32000),
         temperature=_pick(args.temperature, config, "temperature", 0.0),
         max_tool_calls_per_week=_pick(
-            args.max_tool_calls_per_week, config, "max_tool_calls_per_week", 30
+            args.max_tool_calls_per_week,
+            config,
+            "max_tool_calls_per_week",
+            DEFAULT_WEEKLY_POINTS,
         ),
         max_wall_seconds=_pick(
             args.max_wall_seconds, config, "max_wall_seconds", 3600.0
@@ -161,7 +165,7 @@ def _command_run(args) -> int:
             line += f" ({detail})"
         line += f" kpi={summary['insurgents_remaining']}"
         print(line)
-        if summary["status"] != "valid":
+        if summary["status"] not in ("valid", "failed"):
             all_valid = False
     return 0 if all_valid else 1
 
@@ -243,10 +247,14 @@ def _command_baseline(args) -> int:
         "sensitivity": sensitivity,
     }
     (out_dir / "summary.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print("policy seed insurgents_remaining")
+    print("policy seed status detail insurgents_remaining")
     for policy, rows in results.items():
         for row in rows:
-            print(f"{policy} {row['seed']} {row['insurgents_remaining']}")
+            detail = row.get("status_detail") or "-"
+            print(
+                f"{policy} {row['seed']} {row['status']} {detail} "
+                f"{row['insurgents_remaining']}"
+            )
     return 0
 
 
