@@ -6,6 +6,8 @@
 
 InsurgentBench is a deterministic benchmark for AI agents. Each agent commands a fictional province for 12 weeks (84 days). The agent issues weekly orders through tool calls. The engine resolves each week in a seeded simulation. The engine computes the score. No language model judges the result.
 
+This release is version `0.3.0`. It adds failure states, weighted action points, tool caps, the black-swan event deck, kinetic outcome echoes, and failed-run median support.
+
 Content note: The game includes fictional violence and raids.
 
 Research note: InsurgentBench is a research and evaluation tool for long-horizon agent evaluation. The province, groups, districts, and networks are fictional.
