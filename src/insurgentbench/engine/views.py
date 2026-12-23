@@ -205,11 +205,7 @@ def _black_swan_warning_lines(state: GameState) -> list[str]:
             continue
         if event.outcome is not None or event.target_district is None:
             continue
-        if not (
-            state.day
-            <= event.due_day
-            <= min(TOTAL_DAYS, state.day + 7)
-        ):
+        if not _within_next_week(event.due_day, state):
             continue
         if not prerequisite_valid(state, event.card_id, event.target_district):
             continue

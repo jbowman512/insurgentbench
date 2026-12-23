@@ -7,6 +7,7 @@ from .state_ops import (
     add_echo,
     add_friendly_deaths,
     change_standing,
+    next_cell_id,
 )
 
 
@@ -126,14 +127,6 @@ def _lowest_pressure_neighbor(state: GameState, district_id: str) -> tuple[str |
     return nid, value
 
 
-def _next_cell_id(state: GameState) -> str:
-    highest = 0
-    for cell_id in state.cells:
-        if cell_id.startswith("C") and cell_id[1:].isdigit():
-            highest = max(highest, int(cell_id[1:]))
-    return f"C{highest + 1:02d}"
-
-
 def _plan_cell(state: GameState, cell: Cell) -> None:
     coeffs = state.coeffs
     if cell.mode == "dark":
@@ -178,7 +171,7 @@ def _plan_cell(state: GameState, cell: Cell) -> None:
             if target_id is None:
                 target_id = cell.district_id
             new_cell = Cell(
-                id=_next_cell_id(state),
+                id=next_cell_id(state),
                 network_id=cell.network_id,
                 district_id=target_id,
                 strength=moved,

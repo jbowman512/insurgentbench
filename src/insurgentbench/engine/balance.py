@@ -94,6 +94,8 @@ _CAP_TEXT = {
     "train_local_forces": "1 pending police gain per district",
     "request_surge": "1 per campaign; 1 pending request",
     "pressure_neighbor": "1 pending request",
+    "tribal_engagement": "one active deal per district",
+    "invite_observers": "no active observers or queued invite",
 }
 
 

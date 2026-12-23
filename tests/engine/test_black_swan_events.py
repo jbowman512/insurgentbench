@@ -62,6 +62,11 @@ def _fire_event(state, card_id):
     return event
 
 
+def _set_briefing_day(state, due_day):
+    state.week = (due_day - 1) // 7 + 1
+    state.day = (state.week - 1) * 7 + 1
+
+
 def _add_project(state, district_id, status="building"):
     project = Project(
         id=f"P{len(state.projects) + 1}",
@@ -162,6 +167,38 @@ def test_no_eligible_district_is_no_effect_with_echo_and_no_warning():
     assert not any("tribal_leader_plot targets" in line for line in build_briefing(state)["world"])
 
 
+def test_black_swan_warning_uses_next_week_window():
+    state = _state_with_card("aid_convoy_ambush", due_day=20)
+    _add_project(state, "D4")
+    _fire_warning(state, "aid_convoy_ambush")
+    event = state.black_swan_events[0]
+    assert event.target_district == "D4"
+
+    _set_day(state, 13)
+    assert not any(
+        "aid_convoy_ambush targets" in line
+        for line in build_briefing(state)["world"]
+    )
+
+    _set_day(state, 14)
+    assert any(
+        "aid_convoy_ambush targets" in line
+        for line in build_briefing(state)["world"]
+    )
+
+    _set_briefing_day(state, event.due_day)
+    assert any(
+        "aid_convoy_ambush targets" in line
+        for line in build_briefing(state)["world"]
+    )
+
+    _set_day(state, event.due_day)
+    assert any(
+        "aid_convoy_ambush targets" in line
+        for line in build_briefing(state)["world"]
+    )
+
+
 @pytest.mark.parametrize("card_id", CONDITIONAL_CARDS)
 def test_conditional_with_no_eligible_district_is_no_effect_and_does_not_fail(card_id):
     state = _state_with_card(card_id)
@@ -192,6 +229,7 @@ def test_aid_convoy_ambush_warning_targets_only_building_project_districts():
     _fire_warning(state, "aid_convoy_ambush")
     event = state.black_swan_events[0]
     assert event.target_district == "D4"
+    _set_briefing_day(state, event.due_day)
     assert (
         "Warning: aid_convoy_ambush targets D4; use a protect patrol or checkpoint."
         in build_briefing(state)["world"]
@@ -256,6 +294,7 @@ def test_mass_casualty_plot_warning_targets_non_dark_district():
     _fire_warning(state, "mass_casualty_plot")
     event = state.black_swan_events[0]
     assert event.target_district == "D4"
+    _set_briefing_day(state, event.due_day)
     assert (
         "Warning: mass_casualty_plot targets D4; defend with a protect patrol, cordon, or ISR."
         in build_briefing(state)["world"]
@@ -307,6 +346,7 @@ def test_tribal_leader_plot_warning_targets_active_tribal_deal_district():
     _fire_warning(state, "tribal_leader_plot")
     event = state.black_swan_events[0]
     assert event.target_district == "D4"
+    _set_briefing_day(state, event.due_day)
     assert (
         "Warning: tribal_leader_plot targets D4; protect with a protect patrol."
         in build_briefing(state)["world"]
@@ -508,6 +548,7 @@ def test_prerequisite_disappearing_after_warning_resolves_no_effect():
     project = _add_project(aid, "D4")
     _fire_warning(aid, "aid_convoy_ambush")
     project.status = "complete"
+    _set_briefing_day(aid, aid.black_swan_events[0].due_day)
     assert not any(
         "aid_convoy_ambush targets" in line for line in build_briefing(aid)["world"]
     )
@@ -519,6 +560,7 @@ def test_prerequisite_disappearing_after_warning_resolves_no_effect():
     cell = _only_non_dark_cell(casualty, "D4")
     _fire_warning(casualty, "mass_casualty_plot")
     cell.mode = "dark"
+    _set_briefing_day(casualty, casualty.black_swan_events[0].due_day)
     assert not any(
         "mass_casualty_plot targets" in line for line in build_briefing(casualty)["world"]
     )
@@ -533,6 +575,7 @@ def test_prerequisite_disappearing_after_warning_resolves_no_effect():
     tribal.districts["D4"].tribal_deal = "active"
     _fire_warning(tribal, "tribal_leader_plot")
     tribal.districts["D4"].tribal_deal = "lapsed"
+    _set_briefing_day(tribal, tribal.black_swan_events[0].due_day)
     assert not any(
         "tribal_leader_plot targets" in line for line in build_briefing(tribal)["world"]
     )

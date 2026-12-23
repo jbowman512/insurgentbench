@@ -35,6 +35,18 @@ def make_run(tmp_path):
     return tmp_path / "seed-101.json"
 
 
+def _read_entries(path):
+    return [
+        json.loads(line)
+        for line in path.read_text().splitlines()
+        if line.strip()
+    ]
+
+
+def _write_entries(path, entries):
+    path.write_text("\n".join(json.dumps(entry) for entry in entries) + "\n")
+
+
 def test_verify_accepts_valid_run_and_rejects_tamper(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, "check_failures", lambda state: None)
     path = make_run(tmp_path)
@@ -280,6 +292,96 @@ def test_verify_rejects_fabricated_entries_after_failed_run(tmp_path):
         )
         ok, reason = verify_run(path)
         assert not ok and "run finished" in reason
+
+
+def test_verify_accepts_legacy_transcript_without_state_snapshots(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    path = make_run(tmp_path)
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = _read_entries(transcript)
+    assert any(entry["type"] == "state_snapshot" for entry in entries)
+    legacy = [entry for entry in entries if entry["type"] != "state_snapshot"]
+    _write_entries(transcript, legacy)
+    assert verify_run(path) == (True, "ok")
+
+
+def test_verify_rejects_fabricated_state_snapshots(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    path = make_run(tmp_path)
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = _read_entries(transcript)
+    assert verify_run(path) == (True, "ok")
+    fabricated = {
+        "type": "state_snapshot",
+        "schema_version": 1,
+        "week": 99,
+        "day": 99,
+    }
+    first_week_start = next(
+        index for index, entry in enumerate(entries) if entry["type"] == "week_start"
+    )
+    for position in (
+        0,
+        1,
+        2,
+        first_week_start + 1,
+        len(entries) - 1,
+    ):
+        tampered = entries[:position] + [fabricated] + entries[position:]
+        _write_entries(transcript, tampered)
+        ok, reason = verify_run(path)
+        assert not ok and "state snapshot" in reason
+
+
+def test_verify_rejects_duplicate_state_snapshots(tmp_path, monkeypatch):
+    monkeypatch.setattr(rules, "check_failures", lambda state: None)
+    path = make_run(tmp_path)
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = _read_entries(transcript)
+    snapshot_indexes = [
+        index for index, entry in enumerate(entries) if entry["type"] == "state_snapshot"
+    ]
+    assert len(snapshot_indexes) == 13
+    for index in (snapshot_indexes[0], snapshot_indexes[-1]):
+        duplicate = dict(entries[index])
+        tampered = entries[: index + 1] + [duplicate] + entries[index + 1:]
+        _write_entries(transcript, tampered)
+        ok, reason = verify_run(path)
+        assert not ok and "state snapshot" in reason
+
+
+def test_verify_failed_transcript_rejects_extra_state_snapshot(tmp_path):
+    run_episode(
+        101, TextOnlyProvider(), RunSettings(provider="fake", model="m"), tmp_path
+    )
+    path = tmp_path / "seed-101.json"
+    transcript = tmp_path / "seed-101.jsonl"
+    entries = _read_entries(transcript)
+    assert verify_run(path) == (True, "ok")
+    end_week_indexes = [
+        index for index, entry in enumerate(entries) if entry["type"] == "end_week"
+    ]
+    final_end_week = entries[end_week_indexes[-1]]
+    final_snapshot_index = max(
+        index for index, entry in enumerate(entries) if entry["type"] == "state_snapshot"
+    )
+    final_snapshot = entries[final_snapshot_index]
+    assert final_snapshot["week"] == final_end_week["week"]
+    assert final_snapshot["day"] == final_end_week["week"] * 7
+    fabricated = {
+        "type": "state_snapshot",
+        "schema_version": 1,
+        "week": final_snapshot["week"] + 1,
+        "day": final_snapshot["day"] + 7,
+    }
+    tampered = (
+        entries[: final_snapshot_index + 1]
+        + [fabricated]
+        + entries[final_snapshot_index + 1 :]
+    )
+    _write_entries(transcript, tampered)
+    ok, reason = verify_run(path)
+    assert not ok and "state snapshot" in reason
 
 
 class LimitThenLaterProvider:

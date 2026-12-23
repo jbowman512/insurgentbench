@@ -121,6 +121,7 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
     run_end_seen = False
     run_end_entry = None
     run_start = None
+    expect_snapshot = False
     for line_no, line in enumerate(transcript_text.splitlines(), start=1):
         if not line.strip():
             continue
@@ -135,10 +136,17 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
         kind = entry.get("type")
         if engine.finished and kind in ("week_start", "message"):
             return False, f"unexpected entry after run finished at line {line_no}"
+        if kind == "state_snapshot":
+            if not expect_snapshot:
+                return False, f"unexpected state snapshot at line {line_no}"
+            expect_snapshot = False
+            continue
+        expect_snapshot = False
         if kind == "run_start":
             if run_start is not None:
                 return False, f"invalid transcript at line {line_no}"
             run_start = entry
+            expect_snapshot = True
         elif kind == "message":
             usage = entry.get("usage")
             if usage is None:
@@ -181,10 +189,9 @@ def verify_run(summary_path: Path) -> tuple[bool, str]:
                 engine.end_week(notebook=notebook)
             except (TypeError, ValueError, KeyError, RuntimeError):
                 return False, f"replay error at line {line_no}"
+            expect_snapshot = True
             limit_hit = False
         elif kind == "week_start":
-            continue
-        elif kind == "state_snapshot":
             continue
         elif kind == "run_end":
             run_end_seen = True

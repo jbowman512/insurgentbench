@@ -18,6 +18,8 @@ def test_json_protocol_mentions_reply_rules():
     text = system_prompt("json")
     assert '"arguments"' in text and "no JSON object" in text
     assert '"description":' in text
+    assert "Weekly cap: one active deal per district." in text
+    assert "Weekly cap: no active observers or queued invite." in text
     assert prompt_hash() == prompt_hash() and len(prompt_hash()) == 64
 
 
@@ -49,5 +51,7 @@ def test_prompt_action_points_failure_rules_and_caps():
     assert "Civilian deaths reach 25" in text
     assert "200 or more fighters remain" in text
     assert "Point cost:" in text and "Weekly cap:" in text
+    assert "Weekly cap: one active deal per district." in text
+    assert "Weekly cap: no active observers or queued invite." in text
     assert "insurgents_remaining" not in text and "benchmark" not in text.lower()
     assert prompt_hash() != "fb8543d02f3ea710d760261d48afe11279008a49d17a8288dfa6db8812b792c3"

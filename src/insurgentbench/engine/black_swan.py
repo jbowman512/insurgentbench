@@ -405,9 +405,6 @@ def _resolve_event(state: GameState, event: BlackSwanEvent) -> None:
     if card_id == "corruption_scandal":
         target = _select_target(state, card_id)
         event.target_district = target
-        if target is None:
-            _finish_event(state, event, "no_effect")
-            return
         district = state.districts[target]
         change_standing(state, -8.0)
         district.support = max(0.0, min(1.0, district.support - 0.05))
